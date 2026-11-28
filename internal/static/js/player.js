@@ -771,6 +771,18 @@
     // Controls hide after 3 seconds without input while playing, but not
     // while the menu is open or the seek bar is held.
     var idleTimer = null;
+    // While the controls show, the subtitles move up above them (CSS, by
+    // --sub-lift: the controls' height); they come back down when the
+    // controls hide.
+    var controlsBox = root.querySelector(".player-controls");
+    function measureLift() {
+      root.style.setProperty("--sub-lift", controlsBox.offsetHeight + "px");
+    }
+    measureLift();
+    on(window, "resize", measureLift);
+    on(document, "fullscreenchange", function () { requestAnimationFrame(measureLift); });
+    on(document, "webkitfullscreenchange", function () { requestAnimationFrame(measureLift); });
+
     function wake() {
       root.classList.remove("idle");
       clearTimeout(idleTimer);
