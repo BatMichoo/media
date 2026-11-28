@@ -540,11 +540,23 @@
     function videoFullscreen() {
       if (video.webkitEnterFullscreen) { try { video.webkitEnterFullscreen(); } catch (_) {} }
     }
+    // In fullscreen the player takes the whole screen, the camera cutout's
+    // side included: Chrome on Android otherwise keeps it out of the
+    // cutout, which shifts the picture sideways in landscape. Only while
+    // fullscreen, so pages (and iPhones' landscape pages) keep their
+    // margins. The controls stay clear of the cutout (safe-area padding).
+    var viewportMeta = document.querySelector('meta[name="viewport"]');
+    var viewportPlain = viewportMeta ? viewportMeta.getAttribute("content") : null;
+    function coverCutout(on) {
+      if (!viewportMeta || viewportPlain === null || /viewport-fit/.test(viewportPlain)) return;
+      viewportMeta.setAttribute("content", on ? viewportPlain + ", viewport-fit=cover" : viewportPlain);
+    }
     function showFullscreen() {
       var full = isFull();
       icon(fsButton, full ? "exit-fullscreen" : "fullscreen");
       fsButton.setAttribute("aria-label", full ? L.exitFullscreen : L.fullscreen);
       if (!full) unlockOrientation();
+      coverCutout(fsElement() === root);
       // Keep focus in the player when it goes fullscreen; Android WebView
       // drops it just after, so look again a moment later.
       if (full) {
@@ -880,6 +892,7 @@
 
     return function teardown() {
       dead = true;
+      coverCutout(false);
       saveSize();
       cueStyle.remove();
       if (!leaving) {
