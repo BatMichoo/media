@@ -13,6 +13,8 @@
   window.mediaSpatialNav = true;
 
   var FOCUSABLE = 'a[href], button, summary, input, select, textarea, [tabindex]';
+  // How far apart (px) two things can start and still count as one row.
+  var ROW_SLACK = 24;
   var DIRECTIONS = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" };
 
   // reachable: on screen as something a person could see and press. Hidden,
@@ -57,14 +59,13 @@
   }
 
   // best picks the candidate nearest to `from` in `dir`. The pages are rows
-  // of cards: Up and Down go to the nearest row first (sideways distance
-  // counts half), Left and Right stay in the same row when anything there
-  // lies that way (sideways drift counts twice, and leaving the row costs
-  // more than any distance on screen).
+  // of cards: Up and Down go to the nearest row, Left and Right stay in the
+  // same row when anything there lies that way (sideways drift counts twice,
+  // and leaving the row costs more than any distance on screen).
   function best(from, list, dir) {
     var a = from.getBoundingClientRect();
     var ax = a.left + a.width / 2, ay = a.top + a.height / 2;
-    var pick = null, pickScore = Infinity;
+    var pick = null, pickScore = Infinity, near = [];
     list.forEach(function (el) {
       if (el === from || from.contains(el) || el.contains(from)) return;
       var b = el.getBoundingClientRect();
@@ -72,19 +73,29 @@
       var along, across;
       if (dir === "right") { if (bx <= ax) return; along = Math.max(0, b.left - a.right); across = Math.abs(by - ay); }
       else if (dir === "left") { if (bx >= ax) return; along = Math.max(0, a.left - b.right); across = Math.abs(by - ay); }
-      // Up and Down need the other element's middle beyond this one's edge:
-      // a card in the same row sits a fraction of a pixel higher or lower
-      // while the focused card is scaled up, and must not count.
-      else if (dir === "down") { if (by <= a.bottom) return; along = Math.max(0, b.top - a.bottom); across = Math.abs(bx - ax); }
-      else { if (by >= a.top) return; along = Math.max(0, a.top - b.bottom); across = Math.abs(bx - ax); }
-      var score;
+      // Up and Down need the other element to start beyond this one's edge
+      // (give or take a little): a card in the same row sits a fraction of a
+      // pixel higher or lower while the focused card is scaled up, and a
+      // tall element beside this one isn't below or above it.
+      else if (dir === "down") { if (b.top < a.bottom - ROW_SLACK) return; along = Math.max(0, b.top - a.bottom); across = Math.abs(bx - ax); }
+      else { if (b.bottom > a.top + ROW_SLACK) return; along = Math.max(0, a.top - b.bottom); across = Math.abs(bx - ax); }
       if (dir === "left" || dir === "right") {
         var sameRow = b.top < a.bottom && b.bottom > a.top;
-        score = along + 2 * across + (sameRow ? 0 : 1e6);
+        var score = along + 2 * across + (sameRow ? 0 : 1e6);
+        if (score < pickScore) { pick = el; pickScore = score; }
       } else {
-        score = along + across / 2;
+        near.push({ el: el, along: along, across: across });
       }
-      if (score < pickScore) { pick = el; pickScore = score; }
+    });
+    if (dir === "left" || dir === "right") return pick;
+    // Up and Down go to the nearest row: whatever starts closest that way
+    // (and anything level with it), then the one most in line. A row with a
+    // single card far to the side still comes before a farther row's link
+    // right underneath.
+    var closest = Infinity;
+    near.forEach(function (n) { if (n.along < closest) closest = n.along; });
+    near.forEach(function (n) {
+      if (n.along <= closest + ROW_SLACK && n.across < pickScore) { pick = n.el; pickScore = n.across; }
     });
     return pick;
   }

@@ -211,7 +211,9 @@
         var el = document.createElement("track");
         el.kind = "subtitles";
         el.label = t.label;
-        el.srclang = (t.lang || "").slice(0, 2);
+        // Jellyfin's codes are three letters ("bul"), valid as they are;
+        // cut to two they named another language ("bu").
+        if (t.lang) el.srclang = t.lang;
         el.src = t.url;
         el.dataset.index = t.index;
         video.appendChild(el);
@@ -219,13 +221,31 @@
       showSubtitle(s.sub);
     }
 
+    // The subtitle the person chose (a track index, or null for none). The
+    // browser may turn tracks on by itself (Android WebView picks one by
+    // language or by the TV's captions setting, after the page has chosen),
+    // so the choice is put back whenever the tracks change.
+    var wantSub = null;
     function showSubtitle(index) {
+      wantSub = index;
+      applySubtitle();
+    }
+    function applySubtitle() {
+      var mine = [];
+      Array.prototype.forEach.call(video.querySelectorAll("track"), function (el) {
+        mine.push(el.track);
+        var mode = Number(el.dataset.index) === wantSub ? "showing" : "disabled";
+        if (el.track.mode !== mode) el.track.mode = mode;
+      });
+      // Tracks the stream brought itself are never shown: ours are the text
+      // subtitles, and picture ones are burned into the video.
       for (var i = 0; i < video.textTracks.length; i++) {
-        var tt = video.textTracks[i];
-        var el = video.querySelectorAll("track")[i];
-        tt.mode = el && Number(el.dataset.index) === index ? "showing" : "disabled";
+        var t = video.textTracks[i];
+        if (mine.indexOf(t) < 0 && t.mode !== "disabled") t.mode = "disabled";
       }
     }
+    on(video.textTracks, "change", applySubtitle);
+    on(video.textTracks, "addtrack", applySubtitle);
 
     // menuItem is one choice in the settings menu; value is "off" or a track index.
     function menuItem(value, label, checked) {
@@ -525,6 +545,13 @@
       icon(fsButton, full ? "exit-fullscreen" : "fullscreen");
       fsButton.setAttribute("aria-label", full ? L.exitFullscreen : L.fullscreen);
       if (!full) unlockOrientation();
+      // Keep focus in the player when it goes fullscreen; Android WebView
+      // drops it just after, so look again a moment later.
+      if (full) {
+        var keep = function () { if (fsElement() === root && !root.contains(document.activeElement)) fsButton.focus({ preventScroll: true }); };
+        keep();
+        setTimeout(keep, 300);
+      }
     }
     on(document, "fullscreenchange", showFullscreen);
     on(document, "webkitfullscreenchange", showFullscreen);
@@ -696,6 +723,14 @@
       // the letters also when nothing in particular has focus.
       var focus = document.activeElement;
       var inPlayer = focus && root.contains(focus);
+      // In fullscreen only the player shows, but focus can be outside it:
+      // Android WebView drops it when it moves the page into its fullscreen
+      // view. Keys then go to the player, from its fullscreen button.
+      if (!inPlayer && fsElement() === root) {
+        fsButton.focus({ preventScroll: true });
+        focus = document.activeElement;
+        inPlayer = root.contains(focus);
+      }
       var onPage = !focus || focus === document.body || focus === document.documentElement;
       if (!inPlayer && !(onPage && /^[kfmKFM]$/.test(e.key)) && !(e.key === "Escape" && menuOpen())) return;
       wake();
