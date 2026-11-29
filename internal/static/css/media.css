@@ -237,8 +237,10 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .player video::cue { font-size: 1.4em; background: rgb(0 0 0 / 0.6); }
 /* Subtitles move up out of the controls' way while they show (Chromium and
    Safari; elsewhere they stay put). --sub-lift is set by player.js. */
-.player video::-webkit-media-text-track-container { transition: transform 0.25s; }
-.player:not(.idle) video::-webkit-media-text-track-container { transform: translateY(calc(-1 * var(--sub-lift, 0px))); }
+/* A little room under them too (3% of the picture's height), so they don't
+   sit on the screen's edge. */
+.player video::-webkit-media-text-track-container { transform: translateY(-3%); transition: transform 0.25s; }
+.player:not(.idle) video::-webkit-media-text-track-container { transform: translateY(calc(-1 * var(--sub-lift, 0px) - 0.5rem)); }
 @media (prefers-reduced-motion: reduce) { .player video::-webkit-media-text-track-container { transition: none; } }
 /* The icon sprite takes no room: under ".player svg" below it would be a
    24px block above the video, pushing the picture down out of the box. */
