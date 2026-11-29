@@ -131,7 +131,7 @@ func TestOrderToggle(t *testing.T) {
 	assert.Equal(t, "/downloads/a1/any-order", post, "pressing turns it off")
 	pressed, _ := on.Attr("aria-pressed")
 	assert.Equal(t, "true", pressed)
-	assert.Contains(t, on.Text(), "In order")
+	assert.Contains(t, on.Text(), "Sequential")
 	off := rows.Eq(1).Find(".download-actions button.order")
 	post, _ = off.Attr("hx-post")
 	assert.Equal(t, "/downloads/b2/in-order", post)
@@ -140,7 +140,7 @@ func TestOrderToggle(t *testing.T) {
 	assert.Equal(t, 0, rows.Eq(2).Find("button.order").Length(), "only while downloading")
 
 	_, bg := a.get(t, "/downloads", "Cookie", i18n.CookieName+"=bg")
-	assert.NotContains(t, bg.Find("button.order").First().Text(), "In order")
+	assert.NotContains(t, bg.Find("button.order").First().Text(), "Sequential")
 }
 
 func TestPostInOrder(t *testing.T) {
