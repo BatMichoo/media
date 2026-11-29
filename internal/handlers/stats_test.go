@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/BatMichoo/media/internal/downloads"
 	"github.com/BatMichoo/media/internal/jellyfin"
@@ -53,4 +54,25 @@ func TestStatsLeavesOutWhatFails(t *testing.T) {
 	assert.NotContains(t, m, "movies")
 	assert.NotContains(t, m, "series")
 	assert.Equal(t, 0.0, m["downloading"])
+}
+
+func TestStatsFailedCountsAreNotKept(t *testing.T) {
+	a := newApp(t)
+	a.cat.counts = map[string]int{jellyfin.TypeMovie: 7, jellyfin.TypeSeries: 3}
+	a.cat.fail = true
+	a.stats(t)
+	a.cat.fail = false
+	_, m := a.stats(t)
+	assert.Equal(t, 7.0, m["movies"], "asked again right away after a failure")
+}
+
+func TestStatsKeepsLastGoodCounts(t *testing.T) {
+	a := newApp(t)
+	a.cat.counts = map[string]int{jellyfin.TypeMovie: 7, jellyfin.TypeSeries: 3}
+	a.stats(t)
+	statsNow = func() time.Time { return time.Now().Add(2 * time.Minute) }
+	t.Cleanup(func() { statsNow = time.Now })
+	a.cat.fail = true
+	_, m := a.stats(t)
+	assert.Equal(t, 7.0, m["movies"], "a Jellyfin hiccup doesn't hide the line")
 }

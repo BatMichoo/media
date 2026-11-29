@@ -50,21 +50,35 @@ func (h *web) stats(c *gin.Context) {
 	c.JSON(http.StatusOK, out)
 }
 
+// statsNow is the clock for the counts' minute (tests move it).
+var statsNow = time.Now
+
+// libraryCounts are the library's counts, asked of Jellyfin at most once a
+// minute. A failed count is asked again on the next request, and the last
+// good one is shown meanwhile.
 func (h *web) libraryCounts(ctx context.Context) (movies, series *int) {
 	s := &h.counts
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.at.IsZero() && time.Since(s.at) < statsFor {
+	if !s.at.IsZero() && statsNow().Sub(s.at) < statsFor {
 		return s.movies, s.series
 	}
-	count := func(kind string) *int {
+	// Not cut short by a dashboard that stops waiting.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	ok := true
+	count := func(kind string, last *int) *int {
 		n, err := h.d.Catalog.Count(ctx, kind)
 		if err != nil {
 			log.Printf("stats: %s count: %v", kind, err)
-			return nil
+			ok = false
+			return last
 		}
 		return &n
 	}
-	s.movies, s.series, s.at = count(jellyfin.TypeMovie), count(jellyfin.TypeSeries), time.Now()
+	s.movies, s.series = count(jellyfin.TypeMovie, s.movies), count(jellyfin.TypeSeries, s.series)
+	if ok {
+		s.at = statsNow()
+	}
 	return s.movies, s.series
 }
