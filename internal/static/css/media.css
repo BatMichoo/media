@@ -43,6 +43,15 @@
   /* Room for the hover ring and shadow, which overflow would clip. */
   padding: 0.5rem 0.5rem 1rem; margin: 0 -0.5rem; scroll-padding-inline: 0.5rem; }
 .row-cards.wide { grid-auto-columns: var(--still-w); }
+/* The rows' scrollbar: a thin rounded thumb in the theme's colours, only
+   while the pointer is over the row (the remote, swipes and the wheel
+   scroll it without one). */
+.row-cards { scrollbar-color: transparent transparent; }
+.row-cards:hover { scrollbar-color: color-mix(in oklch, var(--text-muted, #8a8f98) 45%, transparent) transparent; }
+.row-cards::-webkit-scrollbar { height: 6px; }
+.row-cards::-webkit-scrollbar-track { background: transparent; }
+.row-cards::-webkit-scrollbar-thumb { border-radius: 999px; background: transparent; }
+.row-cards:hover::-webkit-scrollbar-thumb { background: color-mix(in oklch, var(--text-muted, #8a8f98) 45%, transparent); }
 .row-cards > .media-card { scroll-snap-align: start; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--poster-w), 1fr)); gap: 1.75rem 1rem; }
 
