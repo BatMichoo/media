@@ -49,6 +49,18 @@ func TestLatest(t *testing.T) {
 	}
 }
 
+func TestCount(t *testing.T) {
+	f, c := loggedIn(t)
+	f.json("GET /Items", map[string]any{"Items": []any{}, "TotalRecordCount": 120})
+	n, err := c.Count(context.Background(), "Movie")
+	require.NoError(t, err)
+	assert.Equal(t, 120, n)
+	q := f.find("GET /Items").Query
+	for _, want := range []string{"IncludeItemTypes=Movie", "Recursive=true", "Limit=0", "userId=u1"} {
+		assert.Contains(t, q, want)
+	}
+}
+
 func TestEpisodesOrder(t *testing.T) {
 	f, c := loggedIn(t)
 	f.json("GET /Shows/s1/Episodes", map[string]any{"Items": []any{

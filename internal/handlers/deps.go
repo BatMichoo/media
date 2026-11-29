@@ -14,6 +14,7 @@ import (
 type Catalog interface {
 	Ready() bool
 	Latest(ctx context.Context, kind string, limit int) ([]jellyfin.Item, error)
+	Count(ctx context.Context, kind string) (int, error)
 	Item(ctx context.Context, id string) (jellyfin.Item, error)
 	Seasons(ctx context.Context, seriesID string) ([]jellyfin.Item, error)
 	Episodes(ctx context.Context, seriesID string) ([]jellyfin.Item, error)

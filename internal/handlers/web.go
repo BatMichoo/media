@@ -23,8 +23,9 @@ import (
 )
 
 type web struct {
-	d   Deps
-	set *template.Template
+	d      Deps
+	set    *template.Template
+	counts statsCache
 }
 
 // NewWebRouter is the whole app: health check, pages, player, streams.
@@ -48,6 +49,10 @@ func NewWebRouter(d Deps) (*gin.Engine, error) {
 	// Browsers ask for /favicon.ico on every page (the theme's pages have
 	// no icon link).
 	r.StaticFileFS("/favicon.ico", "img/favicon.png", http.FS(static.FS))
+
+	// For the home server's dashboard, which has no login: counts and
+	// speeds only, no titles.
+	r.GET("/stats", h.stats)
 
 	g := r.Group("/", RequireUser())
 	RegisterStream(g, d.Upstream)

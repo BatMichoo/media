@@ -23,6 +23,8 @@ import (
 type fakeCatalog struct {
 	ready    bool
 	fail     bool
+	counts   map[string]int // kind -> library count
+	countN   int            // Count calls
 	latest   map[string][]jellyfin.Item
 	items    map[string]jellyfin.Item
 	seasons  map[string][]jellyfin.Item
@@ -40,6 +42,13 @@ func newCatalog() *fakeCatalog {
 var errDown = errors.New("jellyfin down")
 
 func (c *fakeCatalog) Ready() bool { return c.ready }
+func (c *fakeCatalog) Count(_ context.Context, kind string) (int, error) {
+	c.countN++
+	if c.fail {
+		return 0, errors.New("jellyfin down")
+	}
+	return c.counts[kind], nil
+}
 func (c *fakeCatalog) Latest(_ context.Context, kind string, limit int) ([]jellyfin.Item, error) {
 	if c.fail {
 		return nil, errDown

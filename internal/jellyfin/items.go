@@ -87,7 +87,10 @@ func (a apiItem) item() Item {
 	}
 }
 
-type itemList struct{ Items []apiItem }
+type itemList struct {
+	Items            []apiItem
+	TotalRecordCount int
+}
 
 func items(l []apiItem) []Item {
 	out := make([]Item, 0, len(l))
@@ -114,6 +117,17 @@ func (c *Client) Latest(ctx context.Context, kind string, limit int) ([]Item, er
 		return nil, err
 	}
 	return items(out.Items), nil
+}
+
+// Count is how many movies (TypeMovie) or series (TypeSeries) the
+// library has.
+func (c *Client) Count(ctx context.Context, kind string) (int, error) {
+	q := url.Values{"userId": {c.uid()}, "IncludeItemTypes": {kind}, "Recursive": {"true"}, "Limit": {"0"}}
+	var out itemList
+	if err := c.get(ctx, "/Items", q, &out); err != nil {
+		return 0, err
+	}
+	return out.TotalRecordCount, nil
 }
 
 // Item is one item by id; ErrNotFound when Jellyfin doesn't know it.
