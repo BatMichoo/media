@@ -146,7 +146,11 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 
 /* Add and downloads. */
 .kind { border: 0; padding: 0; display: flex; gap: 0.5rem; flex-wrap: wrap; }
-.kind legend { margin-bottom: 0.25rem; }
+/* "What is it?" reads like the form's other labels (the theme styles
+   labels, not legends): on the Add page and in the Edit sheet. */
+.sheet-form .kind legend { padding: 0; margin-bottom: 0.25em; font-size: 0.875em; line-height: 1.25em;
+  font-weight: 500; color: var(--text); }
+.sheet .sheet-form .kind legend { margin-bottom: 0.35rem; font-size: 0.8rem; font-weight: 600; color: var(--text-muted); }
 /* The Seed sheet's choices take the whole width of the sheet's grid. */
 .seed-form > fieldset { grid-column: 1 / -1; }
 .hint { color: var(--text-muted); }
