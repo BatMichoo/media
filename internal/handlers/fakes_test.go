@@ -179,6 +179,7 @@ type fakeWatching struct {
 	cont    []watching.Entry
 	prog    map[string]watching.Progress
 	saved   []watching.SaveInput
+	reset   []string // items whose progress was reset
 	prefs   watching.Prefs
 	setSub  *string
 	setAud  *string
@@ -200,6 +201,10 @@ func (f *fakeWatching) Many(_ context.Context, _ string, ids []string) (map[stri
 		}
 	}
 	return out, nil
+}
+func (f *fakeWatching) Reset(_ context.Context, _ string, itemID string) error {
+	f.reset = append(f.reset, itemID)
+	return nil
 }
 func (f *fakeWatching) Save(_ context.Context, _ string, in watching.SaveInput) (watching.Progress, error) {
 	f.saved = append(f.saved, in)

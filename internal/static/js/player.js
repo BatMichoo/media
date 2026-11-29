@@ -632,8 +632,30 @@
         case "fullscreen": fullscreen(); break;
         case "settings": if (menuOpen()) closeMenu(); else openMenu(); break;
         case "mute": toggleMute(); break;
+        case "start-over": startOver(); break;
       }
     });
+
+    // startOver forgets where this person is in it (it leaves Continue
+    // watching and is unwatched again) and plays it from the beginning:
+    // the first part of a movie in several.
+    function startOver() {
+      closeMenu();
+      settingsBtn.focus();
+      var f = new FormData();
+      f.append("item", item);
+      fetch("/progress/reset", { method: "POST", body: f, credentials: "same-origin" }).catch(function () {});
+      lastSave = Date.now(); // the next save comes from the new place
+      if (part !== 0) {
+        // No save of the old place here: it could land after the reset.
+        part = 0;
+        load({ start: 0 });
+        return;
+      }
+      video.currentTime = 0;
+      setSeekUI(0);
+      video.play().catch(function () {});
+    }
 
     function keyboardFocused(el) {
       try { return el.matches(":focus-visible"); } catch (_) { return false; } // older Safari

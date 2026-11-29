@@ -44,6 +44,7 @@ type Catalog interface {
 type Store interface {
 	SaveProgress(ctx context.Context, userID string, p db.Progress) error
 	GetProgress(ctx context.Context, userID, itemID string) (db.Progress, bool, error)
+	DeleteProgress(ctx context.Context, userID, itemID string) error
 	RecentProgress(ctx context.Context, userID string, limit int) ([]db.Progress, error)
 	ProgressFor(ctx context.Context, userID string, itemIDs []string) ([]db.Progress, error)
 	GetPrefs(ctx context.Context, userID string) (db.Prefs, error)
@@ -219,6 +220,12 @@ const (
 // ValidSubtitleSize is whether n is one of the sizes the player offers.
 func ValidSubtitleSize(n int) bool {
 	return n >= MinSubtitleSize && n <= MaxSubtitleSize && n%SubtitleSizeStep == 0
+}
+
+// Reset forgets where a person is in an item ("Start over"): it is
+// unwatched again and leaves Continue watching.
+func (s *Service) Reset(ctx context.Context, userID, itemID string) error {
+	return s.store.DeleteProgress(ctx, userID, itemID)
 }
 
 // Prefs is a person's languages and subtitle size.

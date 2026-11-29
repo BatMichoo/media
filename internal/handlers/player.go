@@ -20,6 +20,7 @@ func (h *web) registerPlayer(g *gin.RouterGroup) {
 	g.GET("/watch/:id", h.watch)
 	g.POST("/play/:id", h.play)
 	g.POST("/progress", h.progress)
+	g.POST("/progress/reset", h.resetProgress)
 	g.POST("/prefs", h.prefs)
 }
 
@@ -266,6 +267,22 @@ func notDefault(audio *int, tracks []jellyfin.Track) bool {
 		}
 	}
 	return tracks[0].Index != *audio
+}
+
+// resetProgress is the player's "Start over": the item's progress is
+// forgotten.
+func (h *web) resetProgress(c *gin.Context) {
+	item := c.PostForm("item")
+	if !itemID.MatchString(item) {
+		c.Status(http.StatusBadRequest)
+		return
+	}
+	if err := h.d.Watching.Reset(c.Request.Context(), CurrentUser(c).ID, item); err != nil {
+		log.Printf("reset progress: %v", err)
+		c.Status(http.StatusInternalServerError)
+		return
+	}
+	c.Status(http.StatusNoContent)
 }
 
 func (h *web) progress(c *gin.Context) {

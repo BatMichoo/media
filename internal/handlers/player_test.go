@@ -326,3 +326,22 @@ func TestWatchEpisodeNoSeason(t *testing.T) {
 	require.Equal(t, 200, w.Code)
 	assert.Equal(t, 0, doc.Find(".watch-info .episodes").Length())
 }
+
+func TestProgressReset(t *testing.T) {
+	a := newApp(t)
+	w, _ := a.post(t, "/progress/reset", url.Values{"item": {vid}})
+	assert.Equal(t, 204, w.Code)
+	assert.Equal(t, []string{vid}, a.w.reset)
+	w, _ = a.post(t, "/progress/reset", url.Values{"item": {"x"}})
+	assert.Equal(t, 400, w.Code)
+}
+
+func TestWatchPageStartOver(t *testing.T) {
+	a := newApp(t)
+	m := movie("Dune", "Dune (2021)", 2021)
+	a.cat.items[m.ID] = m
+	_, doc := a.get(t, "/watch/"+m.ID)
+	b := doc.Find(`.player-menu button[data-action="start-over"]`)
+	require.Equal(t, 1, b.Length())
+	assert.NotEqual(t, "player.start_over", strings.TrimSpace(b.Text()))
+}

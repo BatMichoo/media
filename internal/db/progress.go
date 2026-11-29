@@ -45,6 +45,12 @@ func (d *DB) SaveProgress(ctx context.Context, userID string, p Progress) error 
 	return err
 }
 
+// DeleteProgress forgets a person's progress in an item (none is fine).
+func (d *DB) DeleteProgress(ctx context.Context, userID, itemID string) error {
+	_, err := d.q(ctx).ExecContext(ctx, `DELETE FROM progress WHERE user_id = $1 AND item_id = $2`, userID, itemID)
+	return err
+}
+
 // GetProgress is a person's progress in an item; ok is false if none.
 func (d *DB) GetProgress(ctx context.Context, userID, itemID string) (Progress, bool, error) {
 	p, err := scanProgress(d.q(ctx).QueryRowContext(ctx,

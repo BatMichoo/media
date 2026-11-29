@@ -56,6 +56,7 @@ type Watching interface {
 	Get(ctx context.Context, userID, itemID string) (watching.Progress, bool, error)
 	Many(ctx context.Context, userID string, itemIDs []string) (map[string]watching.Progress, error)
 	Save(ctx context.Context, userID string, in watching.SaveInput) (watching.Progress, error)
+	Reset(ctx context.Context, userID, itemID string) error
 	Prefs(ctx context.Context, userID string) (watching.Prefs, error)
 	SetPrefs(ctx context.Context, userID string, subtitleLang, audioLang *string, subtitleSize *int) error
 }

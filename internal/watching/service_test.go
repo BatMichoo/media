@@ -277,3 +277,18 @@ func TestPickTracksDefaultBulgarianText(t *testing.T) {
 	require.NotNil(t, s)
 	assert.Equal(t, 4, *s, "chosen Bulgarian may be a picture track")
 }
+
+func TestReset(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	_, err := e.s.Save(ctx, user, SaveInput{ItemID: "m1", Part: 0, Position: 600, PartDurations: []float64{6000}})
+	require.NoError(t, err)
+	_, ok, err := e.s.Get(ctx, user, "m1")
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.NoError(t, e.s.Reset(ctx, user, "m1"))
+	_, ok, err = e.s.Get(ctx, user, "m1")
+	require.NoError(t, err)
+	assert.False(t, ok, "no progress left: unwatched, not in Continue watching")
+	require.NoError(t, e.s.Reset(ctx, user, "m1"), "nothing to reset is fine")
+}
