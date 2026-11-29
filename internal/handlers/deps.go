@@ -15,6 +15,8 @@ type Catalog interface {
 	Ready() bool
 	Latest(ctx context.Context, kind string, limit int) ([]jellyfin.Item, error)
 	Count(ctx context.Context, kind string) (int, error)
+	MediaAdded(ctx context.Context, paths []string) error
+	FindByPath(ctx context.Context, path string) (jellyfin.Item, error)
 	Item(ctx context.Context, id string) (jellyfin.Item, error)
 	Seasons(ctx context.Context, seriesID string) ([]jellyfin.Item, error)
 	Episodes(ctx context.Context, seriesID string) ([]jellyfin.Item, error)
@@ -42,6 +44,9 @@ type Downloads interface {
 	InOrder(ctx context.Context, hash string) error
 	Seed(ctx context.Context, hash string, limit time.Duration) error
 	LibrarySubtitle(ctx context.Context, video string, kind model.Kind, ups []downloads.Upload) error
+	WatchNow(ctx context.Context, hash string) ([]string, error)
+	FileProgress(ctx context.Context, hash, path string) (downloads.FileProgress, error)
+	DownloadingAt(ctx context.Context, path string) (string, bool)
 }
 
 // Library is asking Jellyfin to look at new files.

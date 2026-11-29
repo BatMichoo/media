@@ -32,6 +32,9 @@ func (c *Client) Setup(ctx context.Context, libraryRoot string) error {
 	if err := c.ensureHardware(ctx); err != nil {
 		return fmt.Errorf("jellyfin hardware conversion: %w", err)
 	}
+	if err := c.ensureQuickAdd(ctx); err != nil {
+		return fmt.Errorf("jellyfin server settings: %w", err)
+	}
 	c.mu.Lock()
 	c.ready = true
 	c.mu.Unlock()
@@ -106,6 +109,10 @@ var hardware = map[string]any{
 	"HardwareDecodingCodecs":         []string{"h264", "hevc", "vp9", "mpeg2video", "vc1"},
 	"EnableDecodingColorDepth10Hevc": true,
 	"EnableTonemapping":              false,
+	// Converts only a little ahead of where the person is watching: a
+	// video still downloading is never read past what has arrived.
+	"EnableThrottling":     true,
+	"ThrottleDelaySeconds": 60,
 }
 
 // software is conversion on the CPU only (no GPU, or as a fallback).
@@ -113,6 +120,8 @@ var software = map[string]any{
 	"HardwareAccelerationType": "none",
 	"EnableHardwareEncoding":   false,
 	"EnableTonemapping":        false,
+	"EnableThrottling":         true,
+	"ThrottleDelaySeconds":     60,
 }
 
 func (c *Client) ensureHardware(ctx context.Context) error {
@@ -135,6 +144,23 @@ func (c *Client) ensureHardware(ctx context.Context) error {
 		return nil
 	}
 	return c.post(ctx, "/System/Configuration/encoding", nil, cfg, nil)
+}
+
+// monitorDelay is how long Jellyfin holds news of a changed file before
+// adding it (its default is 60 s): Watch now waits for a new file to
+// appear, so short.
+const monitorDelay = 5
+
+func (c *Client) ensureQuickAdd(ctx context.Context) error {
+	var cfg map[string]any
+	if err := c.get(ctx, "/System/Configuration", nil, &cfg); err != nil {
+		return err
+	}
+	if sameJSON(cfg["LibraryMonitorDelay"], monitorDelay) {
+		return nil
+	}
+	cfg["LibraryMonitorDelay"] = monitorDelay
+	return c.post(ctx, "/System/Configuration", nil, cfg, nil)
 }
 
 func sameJSON(a, b any) bool {

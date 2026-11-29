@@ -482,8 +482,58 @@
       var ratio = Math.min(2.76, Math.max(4 / 3, video.videoWidth / video.videoHeight));
       root.style.setProperty("--video-ratio", ratio.toFixed(4));
     });
+    // --- Watching while it downloads (Watch now): stay behind what has
+    // arrived. The bytes there say how far in time (roughly); a margin
+    // covers Jellyfin converting a little ahead.
+    var dl = root.dataset.download ? { hash: root.dataset.download, path: root.dataset.downloadPath, upTo: 0, finished: false } : null;
+    var waitingBox = null, waiting = false, dlTimer = null;
+    var DL_MARGIN = 90; // seconds kept between playback and the end of what has arrived
+    function dlLimit() { return dl.finished ? Infinity : dl.upTo - DL_MARGIN; }
+    function showWaiting(on) {
+      if (on && !waitingBox) {
+        waitingBox = document.createElement("div");
+        waitingBox.className = "player-waiting";
+        waitingBox.setAttribute("role", "status");
+        waitingBox.textContent = L.waiting_download;
+        root.appendChild(waitingBox);
+      }
+      if (waitingBox) waitingBox.hidden = !on;
+      waiting = on;
+    }
+    function checkDownload() {
+      if (!dl || dead) return;
+      fetch("/downloads/" + encodeURIComponent(dl.hash) + "/file?path=" + encodeURIComponent(dl.path), { credentials: "same-origin" })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (p) {
+          if (!p || dead) return;
+          dl.finished = p.finished;
+          dl.upTo = p.length > 0 ? (p.done / p.length) * duration() : 0;
+          if (dl.finished) clearInterval(dlTimer);
+          // Caught up earlier: carry on once there's a good stretch ahead.
+          if (waiting && (dl.finished || dlLimit() > video.currentTime + 30)) {
+            showWaiting(false);
+            video.play().catch(noop);
+          }
+        })
+        .catch(noop);
+    }
+    if (dl) {
+      checkDownload();
+      dlTimer = setInterval(checkDownload, 5000);
+      // No skipping past what has arrived.
+      video.addEventListener("seeking", function () {
+        if (!dl.finished && dl.upTo > 0 && video.currentTime > dlLimit()) {
+          video.currentTime = Math.max(0, dlLimit() - 5);
+        }
+      });
+    }
+
     video.addEventListener("timeupdate", function () {
       showTime();
+      if (dl && !dl.finished && dl.upTo > 0 && !waiting && video.currentTime > dlLimit()) {
+        video.pause();
+        showWaiting(true);
+      }
       if (!video.paused && Date.now() - lastSave >= 10000) save("progress");
     });
     video.addEventListener("play", function () {
@@ -924,6 +974,7 @@
       listeners.forEach(function (l) { l[0].removeEventListener(l[1], l[2], l[3]); });
       clearTimeout(idleTimer);
       clearTimeout(tapTimer);
+      clearInterval(dlTimer);
       clearTimeout(flashes.left.timer);
       clearTimeout(flashes.right.timer);
       if (hls) { hls.destroy(); hls = null; }

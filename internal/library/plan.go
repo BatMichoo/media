@@ -38,6 +38,9 @@ var (
 
 const sampleMax = 200 << 20
 
+// IsVideo is true for a video file's name (by its extension).
+func IsVideo(name string) bool { return videoExt[strings.ToLower(path.Ext(name))] }
+
 // CleanTitle makes a title safe as a folder name: no / \ : * ? " < > |
 // or control characters, spaces collapsed, no spaces or dots at the ends.
 // Letters of any script stay.

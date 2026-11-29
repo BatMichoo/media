@@ -74,6 +74,8 @@ func NewWebRouter(d Deps) (*gin.Engine, error) {
 	g.POST("/downloads/:hash/start-now", h.postStartNow)
 	g.POST("/downloads/:hash/any-order", h.postAnyOrder)
 	g.POST("/downloads/:hash/in-order", h.postInOrder)
+	g.POST("/downloads/:hash/watch", h.postWatchNow)
+	g.GET("/downloads/:hash/file", h.downloadFile)
 	g.GET("/downloads/:hash/seed", h.getSeed)
 	g.POST("/downloads/:hash/seed", h.postSeed)
 	g.POST("/lang", h.postLang)

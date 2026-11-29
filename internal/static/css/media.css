@@ -345,4 +345,7 @@
 .player-flash.right { right: 12%; }
 
 .player-error { position: absolute; top: 45%; width: 100%; text-align: center; font-size: 1.2rem; }
+/* Watching while it downloads, and playback caught up with the download. */
+.player-waiting { position: absolute; top: 45%; left: 50%; transform: translateX(-50%); padding: 0.6rem 1.2rem;
+  border-radius: 999px; background: rgb(0 0 0 / 0.65); font-size: 1.1rem; font-weight: 600; pointer-events: none; }
 .player :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }

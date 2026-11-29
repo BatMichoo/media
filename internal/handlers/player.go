@@ -36,6 +36,9 @@ type watchView struct {
 	Start                           float64
 	Labels                          string // JSON of the player's texts
 	SubSize                         int    // subtitle size, percent
+	// Still downloading (Watch now): the download and the video's library
+	// path, so the player stays behind what has arrived.
+	Download, DownloadPath string
 
 	// What's playing, shown under the player.
 	Episode     bool          // an episode (else a movie)
@@ -50,7 +53,7 @@ type watchView struct {
 }
 
 var playerLabels = []string{"player.play", "player.pause", "player.back10", "player.forward10",
-	"player.subtitles", "player.audio", "player.off", "player.fullscreen", "player.error",
+	"player.subtitles", "player.audio", "player.off", "player.fullscreen", "player.error", "player.waiting_download",
 	"player.mute", "player.unmute", "player.settings", "player.exitFullscreen"}
 
 func (h *web) watch(c *gin.Context) {
@@ -97,6 +100,9 @@ func (h *web) watch(c *gin.Context) {
 		if n, err := strconv.Atoi(s); err == nil && n >= 0 && n < len(parts) {
 			v.Part, v.Start = n, 0
 		}
+	}
+	if hash, rel, ok := h.stillDownloading(ctx, it.Path); ok {
+		v.Download, v.DownloadPath = hash, rel
 	}
 	v.SubSize = watching.DefaultSubtitleSize
 	if p, err := h.d.Watching.Prefs(ctx, CurrentUser(c).ID); err != nil {

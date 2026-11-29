@@ -128,3 +128,28 @@ func TestRefreshItem(t *testing.T) {
 	assert.Contains(t, r.Query, "MetadataRefreshMode=Default")
 	assert.Contains(t, r.Query, "Recursive=false")
 }
+
+func TestMediaAdded(t *testing.T) {
+	f, c := loggedIn(t)
+	f.on("POST /Library/Media/Updated", func(*http.Request, map[string]any) (int, any) { return 204, nil })
+	require.NoError(t, c.MediaAdded(context.Background(), []string{"/data/library/Movies/Dune (2021)/Dune (2021).mkv"}))
+	body := f.find("POST /Library/Media/Updated").Body
+	assert.Equal(t, []any{map[string]any{"Path": "/data/library/Movies/Dune (2021)/Dune (2021).mkv", "UpdateType": "Created"}}, body["Updates"])
+}
+
+func TestFindByPath(t *testing.T) {
+	f, c := loggedIn(t)
+	f.json("GET /Items", map[string]any{"Items": []any{
+		map[string]any{"Id": "m1", "Type": "Movie", "Path": "/data/library/Movies/Other/Other.mkv"},
+		map[string]any{"Id": "m2", "Type": "Movie", "Path": "/data/library/Movies/Dune (2021)/Dune (2021).mkv"},
+	}})
+	it, err := c.FindByPath(context.Background(), "/data/library/Movies/Dune (2021)/Dune (2021).mkv")
+	require.NoError(t, err)
+	assert.Equal(t, "m2", it.ID)
+	q := f.find("GET /Items").Query
+	for _, want := range []string{"Recursive=true", "Fields=Path", "IncludeItemTypes=Movie%2CEpisode"} {
+		assert.Contains(t, q, want)
+	}
+	_, err = c.FindByPath(context.Background(), "/data/library/Movies/Missing/Missing.mkv")
+	assert.ErrorIs(t, err, ErrNotFound)
+}

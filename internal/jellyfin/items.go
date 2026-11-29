@@ -192,6 +192,36 @@ func (c *Client) RefreshItem(ctx context.Context, id string) error {
 		url.Values{"MetadataRefreshMode": {"Default"}, "Recursive": {"false"}}, nil, nil)
 }
 
+// MediaAdded tells Jellyfin these files are new, so it adds them now
+// rather than at its next scan.
+func (c *Client) MediaAdded(ctx context.Context, paths []string) error {
+	type update struct{ Path, UpdateType string }
+	var u []update
+	for _, p := range paths {
+		u = append(u, update{Path: p, UpdateType: "Created"})
+	}
+	return c.post(ctx, "/Library/Media/Updated", nil, map[string]any{"Updates": u}, nil)
+}
+
+// FindByPath is the movie or episode at this path; ErrNotFound when
+// Jellyfin doesn't have it (yet).
+func (c *Client) FindByPath(ctx context.Context, path string) (Item, error) {
+	q := url.Values{
+		"userId": {c.uid()}, "IncludeItemTypes": {TypeMovie + "," + TypeEpisode}, "Recursive": {"true"},
+		"SortBy": {"DateCreated"}, "SortOrder": {"Descending"}, "Fields": {"Path"}, "Limit": {"500"},
+	}
+	var out itemList
+	if err := c.get(ctx, "/Items", q, &out); err != nil {
+		return Item{}, err
+	}
+	for _, it := range items(out.Items) {
+		if it.Path == path {
+			return it, nil
+		}
+	}
+	return Item{}, ErrNotFound
+}
+
 // Refresh asks Jellyfin to rescan its libraries.
 func (c *Client) Refresh(ctx context.Context) error {
 	return c.send(ctx, http.MethodPost, "/Library/Refresh", nil, nil, true)

@@ -17,6 +17,20 @@ func configured(f *fake, libraries []any, encoding map[string]any) {
 	f.json("GET /System/Configuration/encoding", encoding)
 	f.on("POST /Library/VirtualFolders", func(*http.Request, map[string]any) (int, any) { return 204, nil })
 	f.on("POST /System/Configuration/encoding", func(*http.Request, map[string]any) (int, any) { return 204, nil })
+	f.json("GET /System/Configuration", map[string]any{"LibraryMonitorDelay": 5, "ServerName": "x"})
+	f.on("POST /System/Configuration", func(*http.Request, map[string]any) (int, any) { return 204, nil })
+}
+
+// Watch now tells Jellyfin about a new file and waits for it: Jellyfin
+// holds such news for LibraryMonitorDelay seconds (60 by default).
+func TestSetupQuickToAddNewFiles(t *testing.T) {
+	f, c := newFake(t)
+	configured(f, bothLibraries(), goodEncoding())
+	f.json("GET /System/Configuration", map[string]any{"LibraryMonitorDelay": 60, "ServerName": "x"})
+	require.NoError(t, c.Setup(context.Background(), "/data/library"))
+	body := f.find("POST /System/Configuration").Body
+	assert.EqualValues(t, 5, body["LibraryMonitorDelay"])
+	assert.Equal(t, "x", body["ServerName"], "the rest kept")
 }
 
 func goodEncoding() map[string]any {
@@ -27,6 +41,8 @@ func goodEncoding() map[string]any {
 		"HardwareDecodingCodecs":         []any{"h264", "hevc", "vp9", "mpeg2video", "vc1"},
 		"EnableDecodingColorDepth10Hevc": true,
 		"EnableTonemapping":              false,
+		"EnableThrottling":               true,
+		"ThrottleDelaySeconds":           60,
 		"EncodingThreadCount":            -1, // other fields are kept as they are
 	}
 }
@@ -110,6 +126,7 @@ func TestSetupNoHardware(t *testing.T) {
 	enc := f.find("POST /System/Configuration/encoding").Body
 	assert.Equal(t, "none", enc["HardwareAccelerationType"])
 	assert.Equal(t, false, enc["EnableHardwareEncoding"])
+	assert.Equal(t, true, enc["EnableThrottling"], "converts only a little ahead (watching while downloading)")
 }
 
 func TestSetupAddsOnlyMissingLibrary(t *testing.T) {

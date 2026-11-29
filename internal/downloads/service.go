@@ -246,6 +246,7 @@ func (s *Service) List(ctx context.Context) ([]Download, error) {
 		out[i].RateUpload, out[i].Uploaded, out[i].Ratio = t.RateUpload, t.Uploaded, t.Ratio
 		out[i].Peers, out[i].PeersSending, out[i].Seeders = t.Peers, t.PeersSending, t.Seeders
 		out[i].QueuePos, out[i].TrackerError = queueRank(live, t), t.TrackerError
+		out[i].CanWatch = watchable(rows[i], t)
 		out[i].Stuck = s.stuck(out[i].Hash, stuckReason(out[i].State, out[i].Paused, t))
 		if out[i].Stuck == StuckNoPeers {
 			out[i].PortClosed, out[i].Port = s.portClosed()

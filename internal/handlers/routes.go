@@ -28,6 +28,8 @@ type Deps struct {
 	// HomeServerURL is the home server's dashboard (the header's "Home ›").
 	HomeServerURL string
 	LinkProblem   func() error // why downloads can't be filed, nil when fine
+	// DataDir is the media folder, where Jellyfin sees the library too.
+	DataDir string
 }
 
 // NewRouter is the base router with the health check. It depends on the

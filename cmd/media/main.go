@@ -96,7 +96,7 @@ func run() int {
 	router, err := handlers.NewWebRouter(handlers.Deps{
 		DB: database, Catalog: jf, Player: jf, Downloads: dl, Library: jf, Watching: w, Upstream: jf,
 		LanDomain: cfg.LanDomain, AuthURL: cfg.AuthURL(), HomeServerURL: cfg.HomeServerURL(),
-		LinkProblem: linkProblem,
+		LinkProblem: linkProblem, DataDir: cfg.DataDir,
 	})
 	if err != nil {
 		log.Print(err)

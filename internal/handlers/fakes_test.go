@@ -23,8 +23,10 @@ import (
 type fakeCatalog struct {
 	ready    bool
 	fail     bool
-	counts   map[string]int // kind -> library count
-	countN   int            // Count calls
+	counts   map[string]int           // kind -> library count
+	byPath   map[string]jellyfin.Item // library path (relative) -> item
+	added    []string                 // paths Jellyfin was told about
+	countN   int                      // Count calls
 	latest   map[string][]jellyfin.Item
 	items    map[string]jellyfin.Item
 	seasons  map[string][]jellyfin.Item
@@ -42,6 +44,18 @@ func newCatalog() *fakeCatalog {
 var errDown = errors.New("jellyfin down")
 
 func (c *fakeCatalog) Ready() bool { return c.ready }
+func (c *fakeCatalog) MediaAdded(_ context.Context, paths []string) error {
+	c.added = append(c.added, paths...)
+	return nil
+}
+func (c *fakeCatalog) FindByPath(_ context.Context, path string) (jellyfin.Item, error) {
+	for rel, it := range c.byPath {
+		if strings.HasSuffix(path, "/"+rel) {
+			return it, nil
+		}
+	}
+	return jellyfin.Item{}, jellyfin.ErrNotFound
+}
 func (c *fakeCatalog) Count(_ context.Context, kind string) (int, error) {
 	c.countN++
 	if c.fail {
@@ -103,6 +117,27 @@ type fakeDownloads struct {
 	paused    []string // "pause h" or "resume h", in order
 	libSubs   []libSubCall
 	libSubErr error
+	// Watching while downloading.
+	watchPaths []string
+	progress   downloads.FileProgress
+	owner      map[string]string // library path -> download still downloading
+}
+
+func (f *fakeDownloads) WatchNow(_ context.Context, hash string) ([]string, error) {
+	if err := f.pauseCall("watch", hash); err != nil {
+		return nil, err
+	}
+	return f.watchPaths, nil
+}
+func (f *fakeDownloads) FileProgress(_ context.Context, hash, path string) (downloads.FileProgress, error) {
+	if err := f.pauseCall("file", hash); err != nil {
+		return downloads.FileProgress{}, err
+	}
+	return f.progress, nil
+}
+func (f *fakeDownloads) DownloadingAt(_ context.Context, path string) (string, bool) {
+	h, ok := f.owner[path]
+	return h, ok
 }
 
 type libSubCall struct {
@@ -230,7 +265,7 @@ func newApp(t *testing.T) *app {
 	t.Helper()
 	a := &app{cat: newCatalog(), dl: &fakeDownloads{}, w: &fakeWatching{prog: map[string]watching.Progress{}}, play: &fakePlayer{}, lib: &fakeLibrary{}}
 	r, err := NewWebRouter(Deps{
-		DB: pinger{}, Catalog: a.cat, Downloads: a.dl, Watching: a.w, Player: a.play, Library: a.lib,
+		DB: pinger{}, Catalog: a.cat, Downloads: a.dl, Watching: a.w, Player: a.play, Library: a.lib, DataDir: "/data",
 		Upstream:  &fakeUpstream{reply: func(string) *http.Response { return resp(200, nil, "") }},
 		LanDomain: "homeserver.lan", AuthURL: "https://auth.homeserver.lan", HomeServerURL: "https://homeserver.lan/",
 		LinkProblem: func() error { return a.link },

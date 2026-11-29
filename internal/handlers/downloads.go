@@ -183,6 +183,7 @@ type downloadsView struct {
 	Unreachable bool
 	LinkProblem string
 	Toast       *theme.Toast
+	WatchWait   bool // Watch now gave up waiting for Jellyfin
 }
 
 func (h *web) downloadsData(c *gin.Context) downloadsView {
@@ -203,7 +204,9 @@ func (h *web) downloadsData(c *gin.Context) downloadsView {
 }
 
 func (h *web) downloads(c *gin.Context) {
-	h.render(c, http.StatusOK, "media/downloads", "downloads.title", h.downloadsData(c))
+	v := h.downloadsData(c)
+	v.WatchWait = c.Query("watch") == "wait"
+	h.render(c, http.StatusOK, "media/downloads", "downloads.title", v)
 }
 
 func (h *web) downloadsList(c *gin.Context) {

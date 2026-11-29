@@ -34,7 +34,8 @@ type Client struct {
 type File struct {
 	Name   string
 	Length int64
-	Wanted bool // to be downloaded
+	Done   int64 // bytes downloaded so far
+	Wanted bool  // to be downloaded
 }
 
 // Torrent is what the app needs to know about a torrent.
@@ -143,7 +144,7 @@ func (c *Client) Get(ctx context.Context, hashes []string) (map[string]Torrent, 
 		for i, f := range t.Files {
 			// Without fileStats (shouldn't happen) every file counts as wanted.
 			wanted := i >= len(t.FileStats) || t.FileStats[i].Wanted
-			tor.Files = append(tor.Files, File{Name: f.Name, Length: f.Length, Wanted: wanted})
+			tor.Files = append(tor.Files, File{Name: f.Name, Length: f.Length, Done: f.BytesCompleted, Wanted: wanted})
 		}
 		got[tor.Hash] = tor
 	}
@@ -259,6 +260,9 @@ func (c *Client) ConfigureSession(ctx context.Context, downloadDir string) error
 	return c.call(ctx, "session-set", map[string]any{
 		"seedRatioLimited": false, "idle-seeding-limit-enabled": false,
 		"incomplete-dir-enabled": false, "download-dir": downloadDir,
+		// Unfinished files keep their names: a video linked early (to watch
+		// while it downloads) is then the very file that finishes.
+		"rename-partial-files": false,
 	}, nil)
 }
 
@@ -276,8 +280,9 @@ type rpcTorrent struct {
 	Status        int     `json:"status"`
 	Sequential    bool    `json:"sequential_download"`
 	Files         []struct {
-		Name   string `json:"name"`
-		Length int64  `json:"length"`
+		Name           string `json:"name"`
+		Length         int64  `json:"length"`
+		BytesCompleted int64  `json:"bytesCompleted"`
 	} `json:"files"`
 	FileStats []struct {
 		Wanted bool `json:"wanted"`

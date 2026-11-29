@@ -16,6 +16,16 @@ var ErrInvalid = errors.New("invalid input")
 // ErrNotFound means there's no such download.
 var ErrNotFound = errors.New("no such download")
 
+// ErrNotWatchable means a download can't be watched yet: not downloading
+// in order, or not enough of a video is there.
+var ErrNotWatchable = errors.New("not watchable yet")
+
+// FileProgress is how much of one video of a download has arrived.
+type FileProgress struct {
+	Done, Length int64 // bytes
+	Finished     bool  // the whole download is done
+}
+
 // InvalidError says what was wrong, as a message key the pages translate.
 type InvalidError struct {
 	Key string
@@ -58,6 +68,7 @@ type Download struct {
 	QueuePos                     int // 1-based, while queued
 	TrackerError                 string
 
+	CanWatch   bool  // can be watched while it downloads (Watch now)
 	Stuck      Stuck // why it isn't moving; "" when it is
 	PortClosed bool  // with StuckNoPeers: the peer port can't be reached from outside
 	Port       int   // the peer port, for that note

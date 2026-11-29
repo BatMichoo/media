@@ -4,6 +4,7 @@
     <h1>{{ t .Lang "downloads.title" }}</h1>
     <a class="btn-primary" href="/add">{{ t .Lang "add" }}</a>
   </div>
+  {{ if .WatchWait }}<p class="watch-wait" role="status">{{ t .Lang "watch_now.wait" }}</p>{{ end }}
   {{ if .LinkProblem }}<p class="link-problem" role="alert">{{ printf (t .Lang "downloads.link_problem") .LinkProblem }}</p>{{ end }}
   {{ template "media/downloads-list" . }}
 </div>
@@ -64,6 +65,11 @@
           <button type="button" class="btn-secondary pause" hx-post="/downloads/{{ .Hash }}/resume" hx-target="#downloads-list" hx-swap="outerHTML">▶ {{ t .Lang "resume" }}</button>
           {{ else if .CanPause }}
           <button type="button" class="btn-secondary pause" hx-post="/downloads/{{ .Hash }}/pause" hx-target="#downloads-list" hx-swap="outerHTML">❚❚ {{ t .Lang "pause" }}</button>
+          {{ end }}
+          {{ if .CanWatch }}
+          <form method="post" action="/downloads/{{ .Hash }}/watch" class="watch-now-form">
+            <button type="submit" class="btn-primary watch-now" title='{{ t .Lang "watch_now.note" }}'>▶ {{ t .Lang "watch_now" }}</button>
+          </form>
           {{ end }}
           {{ if eq .State "downloading" }}
           <button type="button" class="btn-secondary order" aria-pressed="{{ .InOrder }}" title='{{ t .Lang "in_order.note" }}'
