@@ -120,6 +120,13 @@
   // that is wholly in view (where the row was left), not whichever card
   // happens to sit under the one focus came from.
   function entry(next, from, list) {
+    // Coming into a row section from outside it lands on its cards, not on
+    // its heading's "See all" (Up from the cards reaches that).
+    var section = next.closest(".row");
+    if (section && !section.contains(from) && !next.closest(".row-cards")) {
+      var cards = section.querySelector(".row-cards");
+      if (cards) next = cards.querySelector(".card-link") || next;
+    }
     var row = next.closest(".row-cards");
     if (!row || row.contains(from)) return next;
     var edge = row.getBoundingClientRect().left;
@@ -135,13 +142,15 @@
   // focus moves focus and scrolls it into view in one smooth motion. A card
   // in a row lines its row up to a card's start, where the row's scroll
   // snapping would end anyway, so the snap doesn't move it a second time;
-  // the page then shows the whole row with its heading.
+  // the page then brings the row's heading up under the header.
   function focus(el) {
     el.focus({ preventScroll: true });
     var behavior = smooth ? "smooth" : "auto";
     var card = el.closest(".row-cards > .media-card");
     if (!card) {
-      el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: behavior });
+      var section = el.closest(".row");
+      if (section) showRow(section, behavior);
+      else el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: behavior });
       return;
     }
     var row = card.parentElement;
@@ -165,7 +174,17 @@
       if (target === null) target = need;
     }
     if (target !== null) row.scrollTo({ left: Math.max(0, target), behavior: behavior });
-    (row.closest(".row") || row).scrollIntoView({ block: "nearest", behavior: behavior });
+    showRow(row.closest(".row") || row, behavior);
+  }
+
+  // showRow scrolls the page so a row's heading (Continue watching, Movies,
+  // Shows) sits just under the header, so the row in use is always in the
+  // same place on a TV. The page's end can stop it short.
+  function showRow(section, behavior) {
+    var header = document.getElementById("header");
+    var top = header && getComputedStyle(header).position === "sticky" ? header.getBoundingClientRect().bottom : 0;
+    var y = section.getBoundingClientRect().top + window.scrollY - top - 12;
+    if (Math.abs(y - window.scrollY) > 1) window.scrollTo({ top: Math.max(0, y), behavior: behavior });
   }
 
   document.addEventListener("keydown", function (e) {
