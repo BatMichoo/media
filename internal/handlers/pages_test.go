@@ -490,7 +490,7 @@ func TestBrowsePagesFocusable(t *testing.T) {
 	for _, path := range []string{"/", "/movies", "/shows", "/movies/" + dune.ID, "/shows/" + sev.ID, "/watch/" + dune.ID} {
 		w, doc := a.get(t, path)
 		require.Equal(t, 200, w.Code, path)
-		assert.Equal(t, 1, doc.Find(`script[src^="/static/media/js/spatial-nav.js"]`).Length(), path)
+		assert.Equal(t, 1, doc.Find(`script[src^="/static/theme/js/remote.js"]`).Length(), path, "the theme's remote navigation")
 		doc.Find(".media-card").Each(func(_ int, s *goquery.Selection) {
 			assert.True(t, s.Is("a[href]"), "%s: a card is the link itself", path)
 			assert.Equal(t, 0, s.Find("a, button").Length(), "%s: one focus stop per card", path)
@@ -548,4 +548,21 @@ func TestSeedAgain(t *testing.T) {
 	assert.Equal(t, 404, w.Code)
 	w, _ = a.get(t, "/downloads/zz/seed", "HX-Request", "true")
 	assert.Equal(t, 404, w.Code)
+}
+
+func TestRowsMarkedForTheRemote(t *testing.T) {
+	a := newApp(t)
+	a.cat.latest[jellyfin.TypeMovie] = []jellyfin.Item{movie("Dune", "Dune (2021)", 2021)}
+	_, doc := a.get(t, "/")
+	assert.Equal(t, doc.Find("section.row").Length(), doc.Find("section.row[data-nav-section]").Length())
+	assert.Equal(t, doc.Find(".row-cards").Length(), doc.Find(".row-cards[data-nav-row]").Length())
+	assert.NotZero(t, doc.Find("[data-nav-row]").Length())
+}
+
+func TestPlayerKeepsItsArrows(t *testing.T) {
+	a := newApp(t)
+	m := movie("Dune", "Dune (2021)", 2021)
+	a.cat.items[m.ID] = m
+	_, doc := a.get(t, "/watch/"+m.ID)
+	assert.Equal(t, 1, doc.Find("#player[data-nav-own-keys]").Length(), "the remote navigation leaves the player's arrows alone")
 }

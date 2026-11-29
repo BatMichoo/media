@@ -13,7 +13,6 @@
 
 {{/* Arrow keys move focus between the page's links and buttons. htmx runs
    the script again on each page swap; the script guards against that. */}}
-{{ define "media/spatial-nav" }}<script src="/static/media/js/spatial-nav.js?v={{ assetVersion }}"></script>{{ end }}
 
 {{/* A picture frame: the picture over a tint with the title, so a missing
    or broken picture still looks intended. The progress bar sits inside the
@@ -28,13 +27,13 @@
 
 {{/* A horizontal row of cards with a heading. Input: dict Lang ID Heading More Cards Empty Wide. */}}
 {{ define "media/row" }}
-<section class="row" id="{{ .ID }}">
+<section class="row" id="{{ .ID }}" data-nav-section>
   <div class="row-head">
     <h2>{{ .Heading }}</h2>
     {{ if .More }}<a class="see-all" href="{{ .More }}">{{ t .Lang "see_all" }}</a>{{ end }}
   </div>
   {{ if .Cards }}
-  <div class="row-cards{{ if .Wide }} wide{{ end }}">{{ range .Cards }}{{ template "media/card" . }}{{ end }}</div>
+  <div class="row-cards{{ if .Wide }} wide{{ end }}" data-nav-row>{{ range .Cards }}{{ template "media/card" . }}{{ end }}</div>
   {{ else if .Empty }}
   <p class="empty">{{ .Empty }}</p>
   {{ end }}

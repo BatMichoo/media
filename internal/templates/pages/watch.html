@@ -1,6 +1,6 @@
 {{ define "media/watch" }}
 <div class="watch">
-<div id="player" class="player" tabindex="-1" hx-history="false"
+<div id="player" class="player" tabindex="-1" hx-history="false" data-nav-own-keys
   data-item="{{ .Item }}" data-series="{{ .Series }}" data-parts="{{ .Parts }}" data-part="{{ .Part }}"
   data-start="{{ .Start }}" data-back="{{ .Back }}" data-labels="{{ .Labels }}" data-sub-size="{{ .SubSize }}">
   <svg class="player-icons" aria-hidden="true" focusable="false">
@@ -81,5 +81,4 @@
 </div>
 <script src="/static/media/js/hls.min.js?v={{ assetVersion }}"></script>
 <script src="/static/media/js/player.js?v={{ assetVersion }}"></script>
-{{ template "media/spatial-nav" }}
 {{ end }}

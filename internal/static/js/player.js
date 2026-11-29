@@ -642,7 +642,7 @@
     // Up and Down walk between the picture, the seek bar and the buttons
     // (a remote has no mouse and no Tab), and leave the player at either
     // end: Down from the buttons to what follows it (the episode list), Up
-    // from the picture to what precedes it (the header). spatial-nav takes
+    // from the picture to what precedes it (the header). the theme's remote navigation takes
     // over from there; it leaves keys alone while focus is in the player.
     // Left and Right walk along the buttons; on the picture and the seek
     // bar they still skip.
@@ -699,7 +699,7 @@
 
     on(document, "keydown", function (e) {
       if (e.ctrlKey || e.metaKey || e.altKey) return; // the browser's (Find, Back…)
-      // An arrow someone else already handled (spatial-nav) isn't ours too.
+      // An arrow someone else already handled (the theme's remote navigation) isn't ours too.
       if (e.defaultPrevented && /^Arrow/.test(e.key)) return;
       // The remote's media keys work wherever focus is on the watch page.
       // Play and Pause are separate keys on some remotes, so they don't toggle.

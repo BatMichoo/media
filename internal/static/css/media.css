@@ -30,9 +30,7 @@
 .unavailable, .link-problem, .unreachable { padding: 1rem 1.25rem; border-radius: var(--radius); background: var(--bg-light); }
 .link-problem { color: var(--danger); margin-bottom: 1rem; }
 
-/* Big, clear focus for keyboards and the TV remote, readable from a sofa. */
-a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
-  outline: 3px solid var(--highlight-sec); outline-offset: 3px; }
+/* The focus ring for keyboards and the TV remote comes from the theme. */
 
 /* Rows and grids of cards. */
 .row { margin: 0 0 2rem; }
