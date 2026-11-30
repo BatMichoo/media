@@ -566,3 +566,9 @@ func TestPlayerKeepsItsArrows(t *testing.T) {
 	_, doc := a.get(t, "/watch/"+m.ID)
 	assert.Equal(t, 1, doc.Find("#player[data-nav-own-keys]").Length(), "the remote navigation leaves the player's arrows alone")
 }
+
+func TestPagesLoadTheRowsScript(t *testing.T) {
+	a := newApp(t)
+	_, doc := a.get(t, "/")
+	assert.Equal(t, 1, doc.Find(`script[src^="/static/media/js/rows.js"]`).Length(), "the wheel scrolls a row of cards sideways")
+}

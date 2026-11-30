@@ -189,6 +189,7 @@ func (h *web) renderTitled(c *gin.Context, status int, content, title string, da
 		Content: content,
 		Data:    data,
 		CSS:     []string{"/static/media/css/media.css?v=" + staticVersion},
+		JS:      []string{"/static/media/js/rows.js?v=" + staticVersion},
 	}
 	if err := h.set.ExecuteTemplate(c.Writer, "theme/page", page); err != nil {
 		log.Printf("render %s: %v", content, err)
