@@ -958,7 +958,10 @@
     on(document, "htmx:beforeRequest", saveSize);
     on(window, "pagehide", function () { saveSize(); if (!leaving) { leaving = true; save("stop"); } });
 
-    root.focus({ preventScroll: true });
+    // Focus starts on the fullscreen button: on a TV remote OK then goes
+    // fullscreen, and the arrows reach the other controls from there. The
+    // player itself (when there's no such button) takes it otherwise.
+    (fsButton.hidden ? root : fsButton).focus({ preventScroll: true });
     wake();
     load({ start: startAt });
 
