@@ -102,3 +102,67 @@ func TestFileProgress(t *testing.T) {
 	_, err = e.s.FileProgress(ctx, "h1", "library/Movies/Other/Other.mkv")
 	assert.ErrorIs(t, err, ErrNotFound)
 }
+
+func TestPollShowsAWatchableDownload(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	e.addMovie(t, "h1", "Dune", 2021)
+	e.downloading(t, "h1", 10<<20, "Dune.2021.mkv")
+	require.NoError(t, e.s.Poll(ctx))
+	assert.False(t, e.exists(duneVideo), "not enough there yet")
+	assert.Empty(t, e.lib.added)
+
+	e.downloading(t, "h1", 200<<20, "Dune.2021.mkv")
+	require.NoError(t, e.s.Poll(ctx))
+	assert.True(t, e.exists(duneVideo), "in Movies without Watch now")
+	assert.Equal(t, []string{filepath.Join(e.dir, duneVideo)}, e.lib.added, "Jellyfin told")
+	require.NoError(t, e.s.Poll(ctx))
+	assert.Len(t, e.lib.added, 1, "told once")
+
+	paths, err := e.s.WatchNow(ctx, "h1")
+	require.NoError(t, err)
+	assert.Equal(t, []string{duneVideo}, paths, "Watch now still finds it")
+}
+
+func TestPollLinksOnlyTheReadyEpisodes(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	e.addSeries(t, "h1", "Severance")
+	ep1 := e.file(t, "h1", "Severance.S01E01.mkv")
+	ep2 := e.file(t, "h1", "Severance.S01E02.mkv")
+	ep1.Done, ep1.Wanted = 200<<20, true
+	ep2.Done, ep2.Wanted = 0, true
+	e.t.set(transmission.Torrent{Hash: "h1", Name: "Torrent h1", PercentDone: 0.05, Sequential: true,
+		Files: []transmission.File{ep1, ep2}})
+	require.NoError(t, e.s.Poll(ctx))
+	links := e.linkRows(t, "h1")
+	require.Len(t, links, 1)
+	assert.Contains(t, links[0], "E01")
+}
+
+func TestEditMovesEarlyLinks(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	e.addMovie(t, "h1", "Dun", 2021)
+	e.downloading(t, "h1", 200<<20, "Dune.2021.mkv")
+	require.NoError(t, e.s.Poll(ctx))
+	require.True(t, e.exists("library/Movies/Dun (2021)/Dun (2021).mkv"))
+
+	require.NoError(t, e.s.Edit(ctx, "h1", model.KindMovie, "Dune", 2021))
+	assert.False(t, e.exists("library/Movies/Dun (2021)"), "old name gone")
+	assert.EqualValues(t, model.StateDownloading, e.get(t, "h1").State)
+	require.NoError(t, e.s.Poll(ctx))
+	assert.True(t, e.exists(duneVideo), "linked again under the new name")
+	assert.Equal(t, []string{duneVideo}, e.linkRows(t, "h1"))
+}
+
+func TestRemoveUnlinksEarlyLinks(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	e.addMovie(t, "h1", "Dune", 2021)
+	e.downloading(t, "h1", 200<<20, "Dune.2021.mkv")
+	require.NoError(t, e.s.Poll(ctx))
+	require.True(t, e.exists(duneVideo))
+	require.NoError(t, e.s.Remove(ctx, "h1", false))
+	assert.False(t, e.exists(duneVideo), "a half video never finishes: out of the library")
+}

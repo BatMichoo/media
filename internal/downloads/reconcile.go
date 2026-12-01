@@ -181,6 +181,11 @@ func (s *Service) poll(ctx context.Context) (noPeers bool, err error) {
 			}
 			delete(s.pending, r.Hash)
 		}
+		if ok {
+			if err := s.showEarly(ctx, r, t); err != nil {
+				errs = append(errs, fmt.Errorf("link early %s: %w", r.Title, err))
+			}
+		}
 		if ok && s.stuck(r.Hash, stuckReason(r.State, r.Paused, t)) == StuckNoPeers {
 			noPeers = true
 		}

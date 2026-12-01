@@ -184,9 +184,16 @@ func (f *fakeTorrents) set(t transmission.Torrent) {
 	f.torrents[t.Hash] = t
 }
 
-type fakeLibrary struct{ refreshes int }
+type fakeLibrary struct {
+	refreshes int
+	added     []string
+}
 
 func (l *fakeLibrary) Refresh(context.Context) error { l.refreshes++; return nil }
+func (l *fakeLibrary) MediaAdded(_ context.Context, paths []string) error {
+	l.added = append(l.added, paths...)
+	return nil
+}
 
 type env struct {
 	s   *Service

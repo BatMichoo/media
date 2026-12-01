@@ -46,8 +46,9 @@ func watchable(r db.Download, t transmission.Torrent) bool {
 	return false
 }
 
-// WatchNow links a downloading download's videos into the library ahead of
-// time and returns their library paths (relative to the data folder).
+// WatchNow links a downloading download's ready videos into the library
+// (the poll does too, on its own) and returns their library paths
+// (relative to the data folder), the first one first.
 func (s *Service) WatchNow(ctx context.Context, hash string) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -63,24 +64,81 @@ func (s *Service) WatchNow(ctx context.Context, hash string) ([]string, error) {
 	if !ok || !watchable(r, t) {
 		return nil, ErrNotWatchable
 	}
+	made, _, err := s.linkEarly(ctx, r, t)
+	return made, err
+}
+
+// linkEarly links the videos of a downloading download that have enough
+// there to be watched into the library, so they show in Movies and Shows
+// while the rest arrives. made is every such video's library path; added
+// is the ones that weren't linked before.
+func (s *Service) linkEarly(ctx context.Context, r db.Download, t transmission.Torrent) (made, added []string, err error) {
 	links, err := s.videoLinks(r, t)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	for i, l := range links {
+	root := "downloads/" + r.Hash + "/"
+	ready := map[string]bool{}
+	for _, f := range t.Files {
+		if f.Wanted && f.Length > 0 && f.Done >= watchMin(f.Length) {
+			ready[root+f.Name] = true
+		}
+	}
+	var want []library.Link
+	for _, l := range links {
+		if !ready[l.From] {
+			continue
+		}
 		// Started before Transmission kept unfinished names: "<name>.part".
 		src := filepath.Join(s.dataDir, filepath.FromSlash(l.From))
 		if _, err := os.Stat(src); errors.Is(err, os.ErrNotExist) {
 			if _, err := os.Stat(src + ".part"); err == nil {
-				links[i].From += ".part"
+				l.From += ".part"
 			}
 		}
+		want = append(want, l)
 	}
-	made, err := library.Apply(s.dataDir, links)
-	if aerr := s.store.AddLinks(ctx, hash, made); aerr != nil && err == nil {
+	if len(want) == 0 {
+		return nil, nil, nil
+	}
+	had, err := s.store.Links(ctx, r.Hash)
+	if err != nil {
+		return nil, nil, err
+	}
+	old := map[string]bool{}
+	for _, p := range had {
+		old[p] = true
+	}
+	made, err = library.Apply(s.dataDir, want)
+	if aerr := s.store.AddLinks(ctx, r.Hash, made); aerr != nil && err == nil {
 		err = aerr
 	}
-	return made, err
+	for _, p := range made {
+		if !old[p] {
+			added = append(added, p)
+		}
+	}
+	return made, added, err
+}
+
+// showEarly links what's ready of a download fetched in order (see
+// linkEarly) and tells Jellyfin about the new videos, so they show in the
+// lists without anyone pressing Watch now.
+func (s *Service) showEarly(ctx context.Context, r db.Download, t transmission.Torrent) error {
+	if !watchable(r, t) {
+		return nil
+	}
+	_, added, err := s.linkEarly(ctx, r, t)
+	if len(added) > 0 {
+		full := make([]string, len(added))
+		for i, p := range added {
+			full[i] = filepath.Join(s.dataDir, filepath.FromSlash(p))
+		}
+		if jerr := s.lib.MediaAdded(ctx, full); jerr != nil {
+			s.Log.Printf("downloads: tell jellyfin: %v", jerr)
+		}
+	}
+	return err
 }
 
 // videoLinks are where a download's videos go in the library.

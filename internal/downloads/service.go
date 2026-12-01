@@ -37,6 +37,8 @@ type Torrents interface {
 // Library is Jellyfin's library.
 type Library interface {
 	Refresh(ctx context.Context) error
+	// MediaAdded tells it these files (full paths) are new.
+	MediaAdded(ctx context.Context, paths []string) error
 }
 
 // Store is where downloads and their links are recorded.
@@ -388,7 +390,9 @@ func (s *Service) Remove(ctx context.Context, hash string, deleteFiles bool) err
 	if err := s.t.Remove(ctx, hash, deleteFiles); err != nil {
 		return err
 	}
-	if deleteFiles {
+	// Videos linked early (still downloading) go either way: what's there
+	// of them would never finish.
+	if deleteFiles || r.State == model.StateDownloading {
 		links, err := s.store.Links(ctx, hash)
 		if err != nil {
 			return err
@@ -426,14 +430,19 @@ func (s *Service) Edit(ctx context.Context, hash string, kind model.Kind, title 
 	// Filed ones are filed again under the new details; failed ones are
 	// tried again (e.g. after the media folder was fixed).
 	refile := r.State == model.StateFiled || r.State == model.StateFailed
-	if refile {
-		links, err := s.store.Links(ctx, hash)
-		if err != nil {
-			return err
-		}
+	links, err := s.store.Links(ctx, hash)
+	if err != nil {
+		return err
+	}
+	// Videos linked early, while it downloads, move too: the next poll
+	// links them again under the new details.
+	unlink := refile || len(links) > 0
+	if unlink {
 		if err := library.Undo(s.dataDir, links); err != nil {
 			return err
 		}
+	}
+	if refile {
 		r.State = model.StateDownloading
 		setText(&r, "")
 	}
@@ -441,7 +450,7 @@ func (s *Service) Edit(ctx context.Context, hash string, kind model.Kind, title 
 	// The links (undone above) are forgotten with the new details saved,
 	// so a failure never leaves a filed download without its links.
 	if err := s.store.InTx(ctx, func(ctx context.Context) error {
-		if refile {
+		if unlink {
 			if err := s.store.DeleteLinks(ctx, hash); err != nil {
 				return err
 			}
