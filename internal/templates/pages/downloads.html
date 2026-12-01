@@ -68,7 +68,7 @@
           {{ end }}
           {{ if .CanWatch }}
           <form method="post" action="/downloads/{{ .Hash }}/watch" class="watch-now-form">
-            <button type="submit" class="btn-primary watch-now" title='{{ t .Lang "watch_now.note" }}'>▶ {{ t .Lang "watch_now" }}</button>
+            <button type="submit" class="btn-secondary watch-now" title='{{ t .Lang "watch_now.note" }}'>▶ {{ t .Lang "watch_now" }}</button>
           </form>
           {{ end }}
           {{ if eq .State "downloading" }}

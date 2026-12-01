@@ -219,6 +219,11 @@
 .download-actions { display: flex; gap: 0.5rem; margin-left: auto; }
 .download-actions .btn-secondary { margin: 0; padding: 0.35rem 1.1rem; border-radius: 999px; }
 .download-actions .order[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+/* The theme's hover fills a button with the highlight, so the pressed
+   button's accent text would vanish into it. */
+.download-actions .order[aria-pressed="true"]:hover { color: var(--text); }
+/* Watch now posts a form; the form itself takes no room in the row. */
+.watch-now-form { display: contents; }
 
 @media (max-width: 640px) {
   .media-page { padding: 0 1rem; margin-top: 1rem; }
