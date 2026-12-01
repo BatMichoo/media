@@ -139,6 +139,24 @@ func (c *Client) Item(ctx context.Context, id string) (Item, error) {
 	return a.item(), nil
 }
 
+// ItemsByID fetches several items in one call, by id. Ids Jellyfin no
+// longer has are left out.
+func (c *Client) ItemsByID(ctx context.Context, ids []string) (map[string]Item, error) {
+	out := make(map[string]Item, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	q := url.Values{"userId": {c.uid()}, "Ids": {strings.Join(ids, ",")}, "Fields": {fields}}
+	var l itemList
+	if err := c.get(ctx, "/Items", q, &l); err != nil {
+		return nil, err
+	}
+	for _, it := range items(l.Items) {
+		out[it.ID] = it
+	}
+	return out, nil
+}
+
 // Seasons of a series, in order.
 func (c *Client) Seasons(ctx context.Context, seriesID string) ([]Item, error) {
 	var out itemList

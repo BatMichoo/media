@@ -153,3 +153,30 @@ func TestFindByPath(t *testing.T) {
 	_, err = c.FindByPath(context.Background(), "/data/library/Movies/Missing/Missing.mkv")
 	assert.ErrorIs(t, err, ErrNotFound)
 }
+
+func TestItemsByID(t *testing.T) {
+	f, c := loggedIn(t)
+	f.json("GET /Items", map[string]any{"Items": []any{
+		map[string]any{"Id": "m1", "Type": "Movie", "Name": "Dune"},
+		map[string]any{"Id": "e1", "Type": "Episode", "Name": "Pilot", "SeriesId": "s1"},
+	}})
+	got, err := c.ItemsByID(context.Background(), []string{"m1", "e1", "gone"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]Item{
+		"m1": {ID: "m1", Type: "Movie", Name: "Dune"},
+		"e1": {ID: "e1", Type: "Episode", Name: "Pilot", SeriesID: "s1"},
+	}, got, "one call for all; an id Jellyfin no longer has is left out")
+	q := f.find("GET /Items").Query
+	for _, want := range []string{"Ids=m1%2Ce1%2Cgone", "userId=u1", "Fields="} {
+		assert.Contains(t, q, want)
+	}
+}
+
+func TestItemsByIDNoneAsked(t *testing.T) {
+	f, c := loggedIn(t)
+	before := len(f.calls())
+	got, err := c.ItemsByID(context.Background(), nil)
+	require.NoError(t, err)
+	assert.Empty(t, got)
+	assert.Len(t, f.calls(), before, "nothing to ask Jellyfin")
+}

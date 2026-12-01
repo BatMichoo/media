@@ -33,6 +33,7 @@ type fakeCatalog struct {
 	episodes map[string][]jellyfin.Item
 	parts    map[string][]jellyfin.Item
 	extras   map[string][]jellyfin.Item
+	started  chan string // when set, each Latest call says its kind here
 }
 
 func newCatalog() *fakeCatalog {
@@ -64,6 +65,9 @@ func (c *fakeCatalog) Count(_ context.Context, kind string) (int, error) {
 	return c.counts[kind], nil
 }
 func (c *fakeCatalog) Latest(_ context.Context, kind string, limit int) ([]jellyfin.Item, error) {
+	if c.started != nil {
+		c.started <- kind
+	}
 	if c.fail {
 		return nil, errDown
 	}
@@ -219,9 +223,20 @@ type fakeWatching struct {
 	setSub  *string
 	setAud  *string
 	setSize *int
+	// waitFor, when set, holds Continue until this many messages arrive
+	// (or a second passes, and then it fails).
+	waitFor chan string
+	waitN   int
 }
 
 func (f *fakeWatching) Continue(context.Context, string, int) ([]watching.Entry, error) {
+	for i := 0; i < f.waitN; i++ {
+		select {
+		case <-f.waitFor:
+		case <-time.After(time.Second):
+			return nil, errors.New("rows not asked for at once")
+		}
+	}
 	return f.cont, nil
 }
 func (f *fakeWatching) Get(_ context.Context, _ string, id string) (watching.Progress, bool, error) {

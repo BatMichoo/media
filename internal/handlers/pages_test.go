@@ -22,6 +22,17 @@ func movie(name, title string, year int) jellyfin.Item {
 		Path: "/data/library/Movies/" + title + "/" + title + ".mkv"}
 }
 
+func TestHomeRowsAtOnce(t *testing.T) {
+	a := newApp(t)
+	a.cat.latest["Movie"] = []jellyfin.Item{movie("Dune", "Dune (2021)", 2021)}
+	ch := make(chan string, 2)
+	a.cat.started, a.w.waitFor, a.w.waitN = ch, ch, 2
+	w, doc := a.get(t, "/")
+	require.Equal(t, 200, w.Code)
+	assert.Equal(t, "Dune (2021)", strings.TrimSpace(doc.Find("#movies .card-title").Text()),
+		"Continue watching, Movies and Shows are fetched together, not one after another")
+}
+
 func TestHomeSections(t *testing.T) {
 	a := newApp(t)
 	dune := movie("Dune: Part One", "Dune (2021)", 2021)

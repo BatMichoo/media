@@ -15,14 +15,18 @@ import (
 type fakeCatalog struct {
 	items    map[string]jellyfin.Item
 	episodes map[string][]jellyfin.Item
+	lookups  int // calls that fetch items by id
 }
 
-func (c *fakeCatalog) Item(_ context.Context, id string) (jellyfin.Item, error) {
-	it, ok := c.items[id]
-	if !ok {
-		return jellyfin.Item{}, fmt.Errorf("item %s: %w", id, jellyfin.ErrNotFound)
+func (c *fakeCatalog) ItemsByID(_ context.Context, ids []string) (map[string]jellyfin.Item, error) {
+	c.lookups++
+	out := map[string]jellyfin.Item{}
+	for _, id := range ids {
+		if it, ok := c.items[id]; ok {
+			out[id] = it
+		}
 	}
-	return it, nil
+	return out, nil
 }
 
 func (c *fakeCatalog) Episodes(_ context.Context, seriesID string) ([]jellyfin.Item, error) {
@@ -291,4 +295,16 @@ func TestReset(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, ok, "no progress left: unwatched, not in Continue watching")
 	require.NoError(t, e.s.Reset(ctx, user, "m1"), "nothing to reset is fine")
+}
+
+func TestContinueOneLookup(t *testing.T) {
+	e := newEnv(t)
+	for _, id := range []string{"m1", "m2", "m3"} {
+		e.movie(id)
+		e.save(t, SaveInput{ItemID: id, Position: 10, PartDurations: []float64{100}})
+	}
+	got, err := e.s.Continue(context.Background(), user, 12)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"m3", "m2", "m1"}, ids(got))
+	assert.Equal(t, 1, e.cat.lookups, "Jellyfin is asked once for all the cards, not once each")
 }

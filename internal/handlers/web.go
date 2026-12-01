@@ -43,7 +43,7 @@ func NewWebRouter(d Deps) (*gin.Engine, error) {
 	h := &web{d: d, set: set}
 
 	r := NewRouter(d)
-	r.Use(OriginCheck(d.LanDomain))
+	r.Use(OriginCheck(d.LanDomain), Gzip())
 	r.GET(theme.DefaultPrefix+"/*file", gin.WrapH(http.StripPrefix(theme.DefaultPrefix, theme.Handler())))
 	r.GET("/static/media/*file", gin.WrapH(http.StripPrefix("/static/media", filesOnly(http.FS(static.FS)))))
 	// Browsers ask for /favicon.ico on every page (the theme's pages have
@@ -252,6 +252,8 @@ func onDomain(raw, lanDomain string) bool {
 }
 
 // filesOnly serves files from fsys, and 404 for directories (no listings).
+// A link with the current ?v= is kept for good (a new file means a new
+// version, so a new address); anything else is asked about each time.
 func filesOnly(fsys http.FileSystem) http.Handler {
 	files := http.FileServer(fsys)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -265,6 +267,11 @@ func filesOnly(fsys http.FileSystem) http.Handler {
 		if err != nil || info.IsDir() {
 			http.NotFound(w, r)
 			return
+		}
+		if r.URL.Query().Get("v") == staticVersion {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "no-cache")
 		}
 		files.ServeHTTP(w, r)
 	})

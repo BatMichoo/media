@@ -36,7 +36,8 @@ const FinishedAt = 0.9
 
 // Catalog is the library (Jellyfin).
 type Catalog interface {
-	Item(ctx context.Context, id string) (jellyfin.Item, error)
+	// ItemsByID leaves out ids Jellyfin no longer has.
+	ItemsByID(ctx context.Context, ids []string) (map[string]jellyfin.Item, error)
 	Episodes(ctx context.Context, seriesID string) ([]jellyfin.Item, error)
 }
 
@@ -139,12 +140,11 @@ func (s *Service) Continue(ctx context.Context, userID string, limit int) ([]Ent
 	if err != nil {
 		return nil, err
 	}
-	var out []Entry
+	// One row per series: its newest.
+	var cand []Progress
+	var unfinished []string
 	seenSeries := map[string]bool{}
 	for _, row := range rows {
-		if len(out) >= limit {
-			break
-		}
 		r := Progress(row)
 		if r.SeriesID != "" {
 			if seenSeries[r.SeriesID] {
@@ -152,14 +152,27 @@ func (s *Service) Continue(ctx context.Context, userID string, limit int) ([]Ent
 			}
 			seenSeries[r.SeriesID] = true
 		}
+		cand = append(cand, r)
+		if !r.Finished {
+			unfinished = append(unfinished, r.ItemID)
+		}
+	}
+	// All the unfinished items in one call, not one call per card.
+	known, err := s.cat.ItemsByID(ctx, unfinished)
+	if err != nil {
+		return nil, err
+	}
+	var out []Entry
+	for _, r := range cand {
+		if len(out) >= limit {
+			break
+		}
 		var e *Entry
 		switch {
 		case !r.Finished:
-			it, err := s.cat.Item(ctx, r.ItemID)
-			if errors.Is(err, jellyfin.ErrNotFound) {
+			it, ok := known[r.ItemID]
+			if !ok {
 				continue
-			} else if err != nil {
-				return nil, err
 			}
 			e = &Entry{Item: it, Progress: &r}
 		case r.SeriesID != "":

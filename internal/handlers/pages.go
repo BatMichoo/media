@@ -11,6 +11,7 @@ import (
 	"github.com/BatMichoo/media/internal/jellyfin"
 	"github.com/BatMichoo/media/internal/watching"
 	"github.com/gin-gonic/gin"
+	"golang.org/x/sync/errgroup"
 )
 
 // card is one poster: a movie, a series or an episode. Image is "" when
@@ -103,8 +104,23 @@ func (h *web) home(c *gin.Context) {
 		if !h.d.Catalog.Ready() {
 			return errors.New("jellyfin not set up yet")
 		}
-		cont, err := h.d.Watching.Continue(ctx, CurrentUser(c).ID, rowSize)
-		if err != nil {
+		// The three rows don't depend on each other: ask for them at once.
+		var cont []watching.Entry
+		var movies, shows []jellyfin.Item
+		g, gctx := errgroup.WithContext(ctx)
+		g.Go(func() (err error) {
+			cont, err = h.d.Watching.Continue(gctx, CurrentUser(c).ID, rowSize)
+			return err
+		})
+		g.Go(func() (err error) {
+			movies, err = h.d.Catalog.Latest(gctx, jellyfin.TypeMovie, rowSize)
+			return err
+		})
+		g.Go(func() (err error) {
+			shows, err = h.d.Catalog.Latest(gctx, jellyfin.TypeSeries, rowSize)
+			return err
+		})
+		if err := g.Wait(); err != nil {
 			return err
 		}
 		for _, e := range cont {
@@ -114,14 +130,6 @@ func (h *web) home(c *gin.Context) {
 				cd.Fraction, cd.HasBar = watching.Fraction(*e.Progress), true
 			}
 			v.Continue = append(v.Continue, cd)
-		}
-		movies, err := h.d.Catalog.Latest(ctx, jellyfin.TypeMovie, rowSize)
-		if err != nil {
-			return err
-		}
-		shows, err := h.d.Catalog.Latest(ctx, jellyfin.TypeSeries, rowSize)
-		if err != nil {
-			return err
 		}
 		for _, m := range movies {
 			v.Movies = append(v.Movies, itemCard(m))
