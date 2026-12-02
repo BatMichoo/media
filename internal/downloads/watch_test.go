@@ -110,18 +110,21 @@ func TestPollShowsAWatchableDownload(t *testing.T) {
 	e.downloading(t, "h1", 10<<20, "Dune.2021.mkv")
 	require.NoError(t, e.s.Poll(ctx))
 	assert.False(t, e.exists(duneVideo), "not enough there yet")
-	assert.Empty(t, e.lib.added)
 
 	e.downloading(t, "h1", 200<<20, "Dune.2021.mkv")
 	require.NoError(t, e.s.Poll(ctx))
 	assert.True(t, e.exists(duneVideo), "in Movies without Watch now")
-	assert.Equal(t, []string{filepath.Join(e.dir, duneVideo)}, e.lib.added, "Jellyfin told")
 	require.NoError(t, e.s.Poll(ctx))
-	assert.Len(t, e.lib.added, 1, "told once")
+	assert.Equal(t, 0, e.lib.refreshes, "Jellyfin isn't told about a video still downloading")
 
 	paths, err := e.s.WatchNow(ctx, "h1")
 	require.NoError(t, err)
 	assert.Equal(t, []string{duneVideo}, paths, "Watch now still finds it")
+
+	e.finish(t, "h1", e.file(t, "h1", "Dune.2021.mkv"))
+	require.NoError(t, e.s.Poll(ctx))
+	assert.EqualValues(t, "filed", e.get(t, "h1").State)
+	assert.Equal(t, 1, e.lib.refreshes, "Jellyfin told once it's done")
 }
 
 func TestPollLinksOnlyTheReadyEpisodes(t *testing.T) {

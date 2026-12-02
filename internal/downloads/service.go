@@ -37,8 +37,6 @@ type Torrents interface {
 // Library is Jellyfin's library.
 type Library interface {
 	Refresh(ctx context.Context) error
-	// MediaAdded tells it these files (full paths) are new.
-	MediaAdded(ctx context.Context, paths []string) error
 }
 
 // Store is where downloads and their links are recorded.

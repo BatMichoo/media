@@ -64,18 +64,16 @@ func (s *Service) WatchNow(ctx context.Context, hash string) ([]string, error) {
 	if !ok || !watchable(r, t) {
 		return nil, ErrNotWatchable
 	}
-	made, _, err := s.linkEarly(ctx, r, t)
-	return made, err
+	return s.linkEarly(ctx, r, t)
 }
 
 // linkEarly links the videos of a downloading download that have enough
 // there to be watched into the library, so they show in Movies and Shows
-// while the rest arrives. made is every such video's library path; added
-// is the ones that weren't linked before.
-func (s *Service) linkEarly(ctx context.Context, r db.Download, t transmission.Torrent) (made, added []string, err error) {
+// while the rest arrives. made is every such video's library path.
+func (s *Service) linkEarly(ctx context.Context, r db.Download, t transmission.Torrent) (made []string, err error) {
 	links, err := s.videoLinks(r, t)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	root := "downloads/" + r.Hash + "/"
 	ready := map[string]bool{}
@@ -99,45 +97,25 @@ func (s *Service) linkEarly(ctx context.Context, r db.Download, t transmission.T
 		want = append(want, l)
 	}
 	if len(want) == 0 {
-		return nil, nil, nil
-	}
-	had, err := s.store.Links(ctx, r.Hash)
-	if err != nil {
-		return nil, nil, err
-	}
-	old := map[string]bool{}
-	for _, p := range had {
-		old[p] = true
+		return nil, nil
 	}
 	made, err = library.Apply(s.dataDir, want)
 	if aerr := s.store.AddLinks(ctx, r.Hash, made); aerr != nil && err == nil {
 		err = aerr
 	}
-	for _, p := range made {
-		if !old[p] {
-			added = append(added, p)
-		}
-	}
-	return made, added, err
+	return made, err
 }
 
 // showEarly links what's ready of a download fetched in order (see
-// linkEarly) and tells Jellyfin about the new videos, so they show in the
-// lists without anyone pressing Watch now.
+// linkEarly), so it's in the library folder while the rest arrives.
+// Jellyfin isn't told here: reading a video still being written slowed
+// it to a crawl. It's told when the download is filed (see file), or
+// right away when someone presses Watch now.
 func (s *Service) showEarly(ctx context.Context, r db.Download, t transmission.Torrent) error {
 	if !watchable(r, t) {
 		return nil
 	}
-	_, added, err := s.linkEarly(ctx, r, t)
-	if len(added) > 0 {
-		full := make([]string, len(added))
-		for i, p := range added {
-			full[i] = filepath.Join(s.dataDir, filepath.FromSlash(p))
-		}
-		if jerr := s.lib.MediaAdded(ctx, full); jerr != nil {
-			s.Log.Printf("downloads: tell jellyfin: %v", jerr)
-		}
-	}
+	_, err := s.linkEarly(ctx, r, t)
 	return err
 }
 
