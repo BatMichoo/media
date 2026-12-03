@@ -36,6 +36,7 @@ type File struct {
 	Length int64
 	Done   int64 // bytes downloaded so far
 	Wanted bool  // to be downloaded
+	First  bool  // high priority: its pieces come before the others'
 }
 
 // Torrent is what the app needs to know about a torrent.
@@ -144,7 +145,8 @@ func (c *Client) Get(ctx context.Context, hashes []string) (map[string]Torrent, 
 		for i, f := range t.Files {
 			// Without fileStats (shouldn't happen) every file counts as wanted.
 			wanted := i >= len(t.FileStats) || t.FileStats[i].Wanted
-			tor.Files = append(tor.Files, File{Name: f.Name, Length: f.Length, Done: f.BytesCompleted, Wanted: wanted})
+			first := i < len(t.FileStats) && t.FileStats[i].Priority > 0
+			tor.Files = append(tor.Files, File{Name: f.Name, Length: f.Length, Done: f.BytesCompleted, Wanted: wanted, First: first})
 		}
 		got[tor.Hash] = tor
 	}
@@ -252,6 +254,23 @@ func (c *Client) SetWanted(ctx context.Context, hash string, wanted, unwanted []
 	return c.call(ctx, "torrent-set", args, nil)
 }
 
+// SetPriority gives files (indexes) high priority, so their pieces come
+// first, even when the rest downloads in order; normal ones go back to
+// normal.
+func (c *Client) SetPriority(ctx context.Context, hash string, high, normal []int) error {
+	args := map[string]any{"ids": []string{hash}}
+	if len(high) > 0 {
+		args["priority-high"] = high
+	}
+	if len(normal) > 0 {
+		args["priority-normal"] = normal
+	}
+	if len(args) == 1 {
+		return nil
+	}
+	return c.call(ctx, "torrent-set", args, nil)
+}
+
 // ConfigureSession makes unfinished downloads go to downloadDir too (the
 // image's default "incomplete" folder is inside the container, on the
 // system disk), and turns off Transmission's own ratio and idle limits:
@@ -285,7 +304,8 @@ type rpcTorrent struct {
 		BytesCompleted int64  `json:"bytesCompleted"`
 	} `json:"files"`
 	FileStats []struct {
-		Wanted bool `json:"wanted"`
+		Wanted   bool `json:"wanted"`
+		Priority int  `json:"priority"` // -1 low, 0 normal, 1 high
 	} `json:"fileStats"`
 	RateUpload       int64        `json:"rateUpload"`
 	UploadedEver     int64        `json:"uploadedEver"`

@@ -33,13 +33,26 @@ func watchMin(length int64) int64 {
 	return n
 }
 
-// watchable: downloading in order, with enough of a video there.
-func watchable(r db.Download, t transmission.Torrent) bool {
-	if r.State != model.StateDownloading || !r.InOrder || t.PercentDone >= 1 {
+// watchMinSize: only a video bigger than this can be watched while it
+// downloads; a smaller one is soon there in full anyway.
+const watchMinSize = 5_000_000_000
+
+// watchable: downloading in order, as fast as its videos play (going by
+// the last minute and the .nfo's bit rate), with a big enough video that
+// has enough of it there. It also notes how far t has got, for the speed.
+func (s *Service) watchable(r db.Download, t transmission.Torrent) bool {
+	speed, ok := s.watch.speed(r.Hash, t.Size-t.Left, s.Now())
+	if !ok || r.State != model.StateDownloading || !r.InOrder || t.PercentDone >= 1 {
+		return false
+	}
+	// Without a bit rate there's no telling whether playback would catch
+	// up with the download: no Watch now.
+	rate := s.bitrate(r.Hash, t)
+	if rate == 0 || speed*8 <= rate {
 		return false
 	}
 	for _, f := range t.Files {
-		if f.Wanted && library.IsVideo(f.Name) && f.Length > 0 && f.Done >= watchMin(f.Length) {
+		if f.Wanted && library.IsVideo(f.Name) && f.Length > watchMinSize && f.Done >= watchMin(f.Length) {
 			return true
 		}
 	}
@@ -61,7 +74,7 @@ func (s *Service) WatchNow(ctx context.Context, hash string) ([]string, error) {
 		return nil, err
 	}
 	t, ok := live[hash]
-	if !ok || !watchable(r, t) {
+	if !ok || !s.watchable(r, t) {
 		return nil, ErrNotWatchable
 	}
 	return s.linkEarly(ctx, r, t)
@@ -112,7 +125,7 @@ func (s *Service) linkEarly(ctx context.Context, r db.Download, t transmission.T
 // it to a crawl. It's told when the download is filed (see file), or
 // right away when someone presses Watch now.
 func (s *Service) showEarly(ctx context.Context, r db.Download, t transmission.Torrent) error {
-	if !watchable(r, t) {
+	if !s.watchable(r, t) {
 		return nil
 	}
 	_, err := s.linkEarly(ctx, r, t)

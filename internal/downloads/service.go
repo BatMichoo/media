@@ -31,6 +31,7 @@ type Torrents interface {
 	StartNow(ctx context.Context, hash string) error
 	PortOpen(ctx context.Context) (open bool, port int, err error)
 	SetWanted(ctx context.Context, hash string, wanted, unwanted []int) error
+	SetPriority(ctx context.Context, hash string, high, normal []int) error
 	Place(ctx context.Context, hash, dir string) error
 }
 
@@ -94,14 +95,16 @@ type Service struct {
 	PortEvery  time.Duration // how often the port test may run
 	StallAfter time.Duration // how long a download must be stalled to show as stuck
 
-	live liveState // stalls and the port test (health.go)
+	live  liveState  // stalls and the port test (health.go)
+	watch watchState // speeds and bit rates, for Watch now (speed.go)
 }
 
 // New makes the service; seeding lasts 72 hours.
 func New(store Store, t Torrents, lib Library, dataDir string) *Service {
 	return &Service{store: store, t: t, lib: lib, dataDir: dataDir, pending: map[string]bool{},
 		SeedFor: 72 * time.Hour, Now: time.Now, Log: log.Default(),
-		PortEvery: 10 * time.Minute, StallAfter: time.Minute, live: liveState{stalledSince: map[string]time.Time{}}}
+		PortEvery: 10 * time.Minute, StallAfter: time.Minute, live: liveState{stalledSince: map[string]time.Time{}},
+		watch: newWatchState()}
 }
 
 const maxTitleBytes = 150
@@ -246,7 +249,7 @@ func (s *Service) List(ctx context.Context) ([]Download, error) {
 		out[i].RateUpload, out[i].Uploaded, out[i].Ratio = t.RateUpload, t.Uploaded, t.Ratio
 		out[i].Peers, out[i].PeersSending, out[i].Seeders = t.Peers, t.PeersSending, t.Seeders
 		out[i].QueuePos, out[i].TrackerError = queueRank(live, t), t.TrackerError
-		out[i].CanWatch = watchable(rows[i], t)
+		out[i].CanWatch = s.watchable(rows[i], t)
 		out[i].Stuck = s.stuck(out[i].Hash, stuckReason(out[i].State, out[i].Paused, t))
 		if out[i].Stuck == StuckNoPeers {
 			out[i].PortClosed, out[i].Port = s.portClosed()

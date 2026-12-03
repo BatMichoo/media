@@ -138,7 +138,7 @@ func TestGetFields(t *testing.T) {
 			map[string]any{"hashString": "AAA", "name": "a", "percentDone": 0.5, "rateDownload": 1000,
 				"sizeWhenDone": 4000, "leftUntilDone": 1000, "eta": 90, "error": 0, "errorString": "", "doneDate": 0, "status": 4, "sequential_download": true,
 				"files":     []any{map[string]any{"name": "a/a.mkv", "length": 42, "bytesCompleted": 21}, map[string]any{"name": "a/x.exe", "length": 1}},
-				"fileStats": []any{map[string]any{"wanted": true}, map[string]any{"wanted": false}}},
+				"fileStats": []any{map[string]any{"wanted": true, "priority": 1}, map[string]any{"wanted": false, "priority": 0}}},
 			map[string]any{"hashString": "bbb", "name": "b", "percentDone": 1.0, "rateDownload": 0,
 				"sizeWhenDone": 0, "leftUntilDone": 0, "eta": -1, "error": 3, "errorString": "No data found", "doneDate": done.Unix(), "status": 0,
 				"files": []any{}},
@@ -163,7 +163,7 @@ func TestGetFields(t *testing.T) {
 	assert.False(t, a.Stopped)
 	assert.True(t, a.Sequential)
 	assert.Equal(t, "", a.Error)
-	assert.Equal(t, []File{{Name: "a/a.mkv", Length: 42, Done: 21, Wanted: true}, {Name: "a/x.exe", Length: 1}}, a.Files)
+	assert.Equal(t, []File{{Name: "a/a.mkv", Length: 42, Done: 21, Wanted: true, First: true}, {Name: "a/x.exe", Length: 1}}, a.Files)
 	b := got["bbb"]
 	assert.True(t, b.Stopped)
 	assert.False(t, b.Sequential, "older Transmission leaves the field out")
@@ -224,6 +224,18 @@ func TestSetWanted(t *testing.T) {
 	assert.Equal(t, map[string]any{"ids": []any{"abc"}, "files-unwanted": []any{3.0}}, f.calls[1].Arguments,
 		"an empty list would mean every file")
 	require.NoError(t, c.SetWanted(context.Background(), "abc", nil, nil))
+	assert.Len(t, f.calls, 2, "nothing to change, nothing sent")
+}
+
+func TestSetPriority(t *testing.T) {
+	f := &fake{}
+	_, c := f.server(t)
+	require.NoError(t, c.SetPriority(context.Background(), "abc", []int{2}, nil))
+	assert.Equal(t, "torrent-set", f.calls[0].Method)
+	assert.Equal(t, map[string]any{"ids": []any{"abc"}, "priority-high": []any{2.0}}, f.calls[0].Arguments)
+	require.NoError(t, c.SetPriority(context.Background(), "abc", []int{3}, []int{0, 1}))
+	assert.Equal(t, map[string]any{"ids": []any{"abc"}, "priority-high": []any{3.0}, "priority-normal": []any{0.0, 1.0}}, f.calls[1].Arguments)
+	require.NoError(t, c.SetPriority(context.Background(), "abc", nil, nil))
 	assert.Len(t, f.calls, 2, "nothing to change, nothing sent")
 }
 

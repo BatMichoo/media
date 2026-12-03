@@ -40,6 +40,7 @@ type fakeTorrents struct {
 	portGate  chan struct{} // when set, PortOpen signals inPort and waits for it
 	inPort    chan struct{}
 	wantSet   []string // "hash +0,1 -2" per SetWanted call
+	firstSet  []string // "hash +[high] -[normal]" per SetPriority call
 	placed    map[string]string
 	nextHash  string
 	nextFiles []transmission.File // the next added torrent's files (a .torrent file's)
@@ -133,6 +134,25 @@ func (f *fakeTorrents) SetSequential(_ context.Context, hash string, on bool) er
 	}
 	t := f.torrents[hash]
 	t.Sequential = on
+	f.torrents[hash] = t
+	return nil
+}
+
+func (f *fakeTorrents) SetPriority(_ context.Context, hash string, high, normal []int) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(high)+len(normal) == 0 {
+		return nil
+	}
+	f.firstSet = append(f.firstSet, fmt.Sprintf("%s +%v -%v", hash, high, normal))
+	t := f.torrents[hash]
+	t.Files = append([]transmission.File(nil), t.Files...)
+	for _, i := range high {
+		t.Files[i].First = true
+	}
+	for _, i := range normal {
+		t.Files[i].First = false
+	}
 	f.torrents[hash] = t
 	return nil
 }

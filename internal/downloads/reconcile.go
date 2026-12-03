@@ -30,18 +30,59 @@ func setText(r *db.Download, text string) { r.Reason, r.ReasonKey, r.ReasonN = t
 func setKey(r *db.Download, key string, n int) { r.Reason, r.ReasonKey, r.ReasonN = "", key, n }
 
 // selectFiles marks t's wanted files (library.Wanted) and unmarks the
-// rest, changing only what differs.
+// rest, changing only what differs. .nfo files come first: their bit rate
+// tells Watch now whether the download keeps ahead of playback, and in
+// order they'd often arrive last.
 func (s *Service) selectFiles(ctx context.Context, t transmission.Torrent) error {
-	var want, skip []int
+	var want, skip, first []int
 	for i, f := range t.Files {
-		switch w := library.Wanted(libraryFile(f)); {
+		w := library.Wanted(libraryFile(f))
+		switch {
 		case w && !f.Wanted:
 			want = append(want, i)
 		case !w && f.Wanted:
 			skip = append(skip, i)
 		}
+		if w && isNfo(f.Name) && !f.First {
+			first = append(first, i)
+		}
 	}
-	return s.t.SetWanted(ctx, t.Hash, want, skip)
+	if err := s.t.SetWanted(ctx, t.Hash, want, skip); err != nil {
+		return err
+	}
+	return s.t.SetPriority(ctx, t.Hash, first, nil)
+}
+
+// orderEpisodes makes a series fetched in order fetch one episode at a
+// time, in the order they're watched: the first unfinished one gets high
+// priority (Transmission then takes its pieces before the others'), the
+// rest normal. In order alone follows the torrent's own file order, which
+// needn't be the episodes'. Fetched in any order, none is first.
+func (s *Service) orderEpisodes(ctx context.Context, r db.Download, t transmission.Torrent) error {
+	if r.Kind != model.KindSeries {
+		return nil
+	}
+	next := -1
+	var videos []int
+	for i, f := range t.Files {
+		if !f.Wanted || !library.IsVideo(f.Name) || !library.Wanted(libraryFile(f)) {
+			continue
+		}
+		videos = append(videos, i)
+		if r.InOrder && f.Done < f.Length && (next < 0 || library.EpisodeLess(f.Name, t.Files[next].Name)) {
+			next = i
+		}
+	}
+	var high, normal []int
+	for _, i := range videos {
+		switch {
+		case i == next && !t.Files[i].First:
+			high = append(high, i)
+		case i != next && t.Files[i].First:
+			normal = append(normal, i)
+		}
+	}
+	return s.t.SetPriority(ctx, t.Hash, high, normal)
 }
 
 // CheckPending picks the files of magnet links whose file list has
@@ -180,6 +221,9 @@ func (s *Service) poll(ctx context.Context) (noPeers bool, err error) {
 				errs = append(errs, fmt.Errorf("pick files %s: %w", r.Title, err))
 			}
 			delete(s.pending, r.Hash)
+			if err := s.orderEpisodes(ctx, r, t); err != nil {
+				errs = append(errs, fmt.Errorf("order episodes %s: %w", r.Title, err))
+			}
 		}
 		if ok {
 			if err := s.showEarly(ctx, r, t); err != nil {
