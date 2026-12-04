@@ -1,0 +1,22 @@
+# Keeps the Dockerfile's base images (pinned by digest) up to date: Dependabot
+# opens a pull request when a new version or a rebuilt image with security
+# fixes is published.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      base-images:
+        patterns: ["*"]
+
+  # Go libraries; security fixes in them (golang.org/x/...) don't come with a
+  # new base image.
+  - package-ecosystem: gomod
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      go-modules:
+        patterns: ["*"]
