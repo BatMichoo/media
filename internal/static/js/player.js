@@ -116,14 +116,16 @@
       if (v.canPlayType("video/mp4")) containers.push("mp4", "m4v", "mov");
       if (v.canPlayType("video/webm")) containers.push("webm");
       var video = [], audio = [];
-      var vc = { h264: 'video/mp4; codecs="avc1.640028"', hevc: 'video/mp4; codecs="hvc1.1.6.L120.90"',
+      // HEVC is checked as Main 10, level 5.1: what 4K and HDR files need.
+      var vc = { h264: 'video/mp4; codecs="avc1.640028"', hevc: 'video/mp4; codecs="hvc1.2.4.L153.B0"',
         vp9: 'video/webm; codecs="vp9"', av1: 'video/mp4; codecs="av01.0.05M.08"' };
       var ac = { aac: 'audio/mp4; codecs="mp4a.40.2"', mp3: "audio/mpeg", opus: 'audio/webm; codecs="opus"',
         flac: "audio/flac", ac3: 'audio/mp4; codecs="ac-3"', eac3: 'audio/mp4; codecs="ec-3"' };
       Object.keys(vc).forEach(function (k) { if (ok(vc[k])) video.push(k); });
       Object.keys(ac).forEach(function (k) { if (ok(ac[k])) audio.push(k); });
       return { containers: containers, videoCodecs: video, audioCodecs: audio,
-        hls: v.canPlayType("application/vnd.apple.mpegurl") !== "" };
+        hls: v.canPlayType("application/vnd.apple.mpegurl") !== "",
+        hdr: !!(window.matchMedia && matchMedia("(dynamic-range: high)").matches) };
     })();
 
     function clock(s) {

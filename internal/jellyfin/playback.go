@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -12,7 +13,13 @@ import (
 type Caps struct {
 	Containers, VideoCodecs, AudioCodecs []string
 	HLS                                  bool // native HLS (Safari); else hls.js
+	HDR                                  bool // the screen shows HDR10 and HLG
 }
+
+// MaxBitrate caps what is sent to a player, in bits per second. A 4K
+// remux (60-100 Mbit/s) stutters over Wi-Fi and on TVs' 100 Mbit/s ports,
+// so anything bigger is converted down to this.
+const MaxBitrate = 30_000_000
 
 // Track is a subtitle or audio track.
 type Track struct {
@@ -35,8 +42,27 @@ type Source struct {
 
 // Profile is the device profile for these caps: play directly what the
 // browser supports, otherwise HLS with H.264 and AAC; text subtitles are
-// fetched separately, picture subtitles burned in.
+// fetched separately, picture subtitles burned in. A browser that plays
+// HEVC gets it copied into the HLS stream when only the audio or the
+// container needs changing; conversion is always to H.264, since the GPU
+// is too slow to encode 4K HEVC. HDR goes only to an HDR screen; any other
+// gets it tone-mapped.
 func Profile(c Caps) map[string]any {
+	hlsVideo := "h264"
+	codecProfiles := []map[string]any{}
+	if slices.Contains(c.VideoCodecs, "hevc") {
+		hlsVideo = "h264,hevc" // the first is the one converted to
+		ranges := "SDR"
+		if c.HDR {
+			ranges = "SDR|HDR10|HLG"
+		}
+		codecProfiles = append(codecProfiles, map[string]any{
+			"Type": "Video", "Codec": "hevc",
+			"Conditions": []map[string]any{{
+				"Condition": "EqualsAny", "Property": "VideoRangeType", "Value": ranges, "IsRequired": false,
+			}},
+		})
+	}
 	subs := []map[string]any{}
 	for _, f := range []string{"vtt", "srt", "subrip", "ass", "ssa"} {
 		subs = append(subs, map[string]any{"Format": f, "Method": "External"})
@@ -46,7 +72,7 @@ func Profile(c Caps) map[string]any {
 	}
 	return map[string]any{
 		"Name":                "media",
-		"MaxStreamingBitrate": 120_000_000,
+		"MaxStreamingBitrate": MaxBitrate,
 		"DirectPlayProfiles": []map[string]any{{
 			"Type":       "Video",
 			"Container":  strings.Join(c.Containers, ","),
@@ -54,9 +80,10 @@ func Profile(c Caps) map[string]any {
 			"AudioCodec": strings.Join(c.AudioCodecs, ","),
 		}},
 		"TranscodingProfiles": []map[string]any{{
-			"Container": "mp4", "Type": "Video", "VideoCodec": "h264", "AudioCodec": "aac",
+			"Container": "mp4", "Type": "Video", "VideoCodec": hlsVideo, "AudioCodec": "aac",
 			"Protocol": "hls", "Context": "Streaming", "MaxAudioChannels": "2", "BreakOnNonKeyFrames": true,
 		}},
+		"CodecProfiles":    codecProfiles,
 		"SubtitleProfiles": subs,
 	}
 }
@@ -68,7 +95,7 @@ func (c *Client) Play(ctx context.Context, itemID string, caps Caps, audioIndex,
 	body := map[string]any{
 		"UserId":              c.uid(),
 		"StartTimeTicks":      int64(startSeconds * ticksPerSecond),
-		"MaxStreamingBitrate": 120_000_000,
+		"MaxStreamingBitrate": MaxBitrate,
 		"EnableDirectPlay":    true,
 		"EnableDirectStream":  true,
 		"EnableTranscoding":   true,

@@ -150,3 +150,40 @@ func TestDoAddsToken(t *testing.T) {
 	assert.Contains(t, r.Auth, `Token="TOKEN1"`)
 	assert.Equal(t, "static=true", r.Query)
 }
+
+func TestProfileCapsBitrate(t *testing.T) {
+	assert.Equal(t, MaxBitrate, Profile(caps)["MaxStreamingBitrate"])
+	f, c := loggedIn(t)
+	f.json("POST /Items/m1/PlaybackInfo", playbackInfo(true, ""))
+	_, err := c.Play(context.Background(), "m1", caps, nil, nil, 0)
+	require.NoError(t, err)
+	assert.EqualValues(t, MaxBitrate, f.find("POST /Items/m1/PlaybackInfo").Body["MaxStreamingBitrate"])
+}
+
+func hlsProfile(p map[string]any) map[string]any {
+	return p["TranscodingProfiles"].([]map[string]any)[0]
+}
+
+func TestProfileWithoutHEVCConvertsToH264(t *testing.T) {
+	p := Profile(caps)
+	assert.Equal(t, "h264", hlsProfile(p)["VideoCodec"])
+	assert.Empty(t, p["CodecProfiles"])
+}
+
+func TestProfileHEVCCopiedAndHDRKeptOnlyOnHDRScreen(t *testing.T) {
+	hevc := Caps{Containers: []string{"mp4"}, VideoCodecs: []string{"h264", "hevc"}, AudioCodecs: []string{"aac"}}
+	for _, tc := range []struct {
+		hdr    bool
+		ranges string
+	}{{false, "SDR"}, {true, "SDR|HDR10|HLG"}} {
+		hevc.HDR = tc.hdr
+		p := Profile(hevc)
+		assert.Equal(t, "h264,hevc", hlsProfile(p)["VideoCodec"], "H.264 first: conversion never makes HEVC")
+		cp := p["CodecProfiles"].([]map[string]any)
+		require.Len(t, cp, 1)
+		assert.Equal(t, "hevc", cp[0]["Codec"])
+		cond := cp[0]["Conditions"].([]map[string]any)[0]
+		assert.Equal(t, "VideoRangeType", cond["Property"])
+		assert.Equal(t, tc.ranges, cond["Value"])
+	}
+}
