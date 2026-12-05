@@ -150,3 +150,50 @@ func TestDoAddsToken(t *testing.T) {
 	assert.Contains(t, r.Auth, `Token="TOKEN1"`)
 	assert.Equal(t, "static=true", r.Query)
 }
+
+func TestProfileCapsBitrate(t *testing.T) {
+	// High enough for a 4K remux to be copied: a lower cap forces a full 4K
+	// conversion, the slow path, and loses HDR.
+	assert.GreaterOrEqual(t, MaxBitrate, 100_000_000)
+	assert.Equal(t, MaxBitrate, Profile(caps)["MaxStreamingBitrate"])
+	f, c := loggedIn(t)
+	f.json("POST /Items/m1/PlaybackInfo", playbackInfo(true, ""))
+	_, err := c.Play(context.Background(), "m1", caps, nil, nil, 0)
+	require.NoError(t, err)
+	assert.EqualValues(t, MaxBitrate, f.find("POST /Items/m1/PlaybackInfo").Body["MaxStreamingBitrate"])
+}
+
+func hlsProfile(p map[string]any) map[string]any {
+	return p["TranscodingProfiles"].([]map[string]any)[0]
+}
+
+func TestProfileWithoutHEVCConvertsToH264(t *testing.T) {
+	p := Profile(caps)
+	assert.Equal(t, "h264", hlsProfile(p)["VideoCodec"])
+	assert.Empty(t, p["CodecProfiles"])
+}
+
+func TestProfileHEVCCopiedAndHDRKeptOnlyOnHDRScreen(t *testing.T) {
+	hevc := Caps{Containers: []string{"mp4"}, VideoCodecs: []string{"h264", "hevc"}, AudioCodecs: []string{"aac"}}
+	for _, tc := range []struct {
+		hdr    bool
+		ranges string
+	}{
+		// Dolby Vision with an SDR base plays as SDR.
+		{false, "SDR|DOVIWithSDR"},
+		// Dolby Vision and HDR10+ play as their HDR10/HLG base on an HDR
+		// screen (Jellyfin drops what the screen can't use); only Dolby
+		// Vision without a fallback (DOVI) is converted.
+		{true, "SDR|DOVIWithSDR|HDR10|HLG|HDR10Plus|DOVIWithHDR10|DOVIWithHLG|DOVIWithHDR10Plus|DOVIWithEL|DOVIWithELHDR10Plus"},
+	} {
+		hevc.HDR = tc.hdr
+		p := Profile(hevc)
+		assert.Equal(t, "h264,hevc", hlsProfile(p)["VideoCodec"], "H.264 first: conversion never makes HEVC")
+		cp := p["CodecProfiles"].([]map[string]any)
+		require.Len(t, cp, 1)
+		assert.Equal(t, "hevc", cp[0]["Codec"])
+		cond := cp[0]["Conditions"].([]map[string]any)[0]
+		assert.Equal(t, "VideoRangeType", cond["Property"])
+		assert.Equal(t, tc.ranges, cond["Value"])
+	}
+}

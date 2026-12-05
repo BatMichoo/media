@@ -121,7 +121,7 @@ func source() jellyfin.Source {
 	}
 }
 
-var browserCaps = map[string]any{"containers": []string{"mp4"}, "videoCodecs": []string{"h264"}, "audioCodecs": []string{"aac"}, "hls": false}
+var browserCaps = map[string]any{"containers": []string{"mp4"}, "videoCodecs": []string{"h264"}, "audioCodecs": []string{"aac"}, "hls": false, "hdr": true}
 
 func TestPlayUsesPrefs(t *testing.T) {
 	a := newApp(t)
@@ -135,7 +135,7 @@ func TestPlayUsesPrefs(t *testing.T) {
 	assert.Equal(t, 2, *last.aud, "Bulgarian audio needs a new stream")
 	assert.Nil(t, last.sub, "text subtitles come as their own file")
 	assert.Equal(t, 12.5, last.start)
-	assert.Equal(t, jellyfin.Caps{Containers: []string{"mp4"}, VideoCodecs: []string{"h264"}, AudioCodecs: []string{"aac"}}, last.caps)
+	assert.Equal(t, jellyfin.Caps{Containers: []string{"mp4"}, VideoCodecs: []string{"h264"}, AudioCodecs: []string{"aac"}, HDR: true}, last.caps)
 	assert.Equal(t, 3.0, out["sub"])
 	assert.Equal(t, 2.0, out["audio"])
 	assert.True(t, strings.HasPrefix(out["url"].(string), "/stream/videos/"))

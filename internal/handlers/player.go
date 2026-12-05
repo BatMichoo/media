@@ -163,6 +163,7 @@ func (h *web) play(c *gin.Context) {
 		VideoCodecs []string `json:"videoCodecs"`
 		AudioCodecs []string `json:"audioCodecs"`
 		HLS         bool     `json:"hls"`
+		HDR         bool     `json:"hdr"`
 	}
 	var start float64
 	if v, ok := raw["caps"]; ok && json.Unmarshal(v, &caps) != nil {
@@ -173,7 +174,7 @@ func (h *web) play(c *gin.Context) {
 		bad()
 		return
 	}
-	jc := jellyfin.Caps{Containers: caps.Containers, VideoCodecs: caps.VideoCodecs, AudioCodecs: caps.AudioCodecs, HLS: caps.HLS}
+	jc := jellyfin.Caps{Containers: caps.Containers, VideoCodecs: caps.VideoCodecs, AudioCodecs: caps.AudioCodecs, HLS: caps.HLS, HDR: caps.HDR}
 	audio, audioGiven, err1 := optionalIndex(raw, "audio")
 	sub, subGiven, err2 := optionalIndex(raw, "sub")
 	if err1 != nil || err2 != nil || start < 0 {

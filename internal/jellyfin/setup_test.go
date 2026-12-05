@@ -40,7 +40,9 @@ func goodEncoding() map[string]any {
 		"EnableHardwareEncoding":         true,
 		"HardwareDecodingCodecs":         []any{"h264", "hevc", "vp9", "mpeg2video", "vc1"},
 		"EnableDecodingColorDepth10Hevc": true,
-		"EnableTonemapping":              false,
+		"EnableTonemapping":              true,
+		"EnableVppTonemapping":           false,
+		"AllowHevcEncoding":              false,
 		"EnableThrottling":               true,
 		"ThrottleDelaySeconds":           60,
 		"EncodingThreadCount":            -1, // other fields are kept as they are
