@@ -16,10 +16,22 @@ type Caps struct {
 	HDR                                  bool // the screen shows HDR10 and HLG
 }
 
-// MaxBitrate caps what is sent to a player, in bits per second. A 4K
-// remux (60-100 Mbit/s) stutters over Wi-Fi and on TVs' 100 Mbit/s ports,
-// so anything bigger is converted down to this.
-const MaxBitrate = 30_000_000
+// MaxBitrate caps what is sent to a player, in bits per second. It is
+// above a 4K remux (60-100 Mbit/s) on purpose: the home network carries
+// that, and a lower cap would force a full 4K conversion (the slow path,
+// and HDR lost) on a remux an HEVC player could take with its video
+// copied.
+const MaxBitrate = 120_000_000
+
+// sdrRanges and hdrRanges are the HEVC video ranges an SDR and an HDR
+// screen are sent as they are (Jellyfin's VideoRangeType names). Dolby
+// Vision and HDR10+ play as their base (SDR, HDR10 or HLG); Jellyfin drops
+// the parts the player can't use. Dolby Vision without a fallback (DOVI)
+// and anything HDR on an SDR screen is converted, tone-mapped to SDR.
+const (
+	sdrRanges = "SDR|DOVIWithSDR"
+	hdrRanges = sdrRanges + "|HDR10|HLG|HDR10Plus|DOVIWithHDR10|DOVIWithHLG|DOVIWithHDR10Plus|DOVIWithEL|DOVIWithELHDR10Plus"
+)
 
 // Track is a subtitle or audio track.
 type Track struct {
@@ -52,9 +64,9 @@ func Profile(c Caps) map[string]any {
 	codecProfiles := []map[string]any{}
 	if slices.Contains(c.VideoCodecs, "hevc") {
 		hlsVideo = "h264,hevc" // the first is the one converted to
-		ranges := "SDR"
+		ranges := sdrRanges
 		if c.HDR {
-			ranges = "SDR|HDR10|HLG"
+			ranges = hdrRanges
 		}
 		codecProfiles = append(codecProfiles, map[string]any{
 			"Type": "Video", "Codec": "hevc",

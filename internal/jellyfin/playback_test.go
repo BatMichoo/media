@@ -152,6 +152,9 @@ func TestDoAddsToken(t *testing.T) {
 }
 
 func TestProfileCapsBitrate(t *testing.T) {
+	// High enough for a 4K remux to be copied: a lower cap forces a full 4K
+	// conversion, the slow path, and loses HDR.
+	assert.GreaterOrEqual(t, MaxBitrate, 100_000_000)
 	assert.Equal(t, MaxBitrate, Profile(caps)["MaxStreamingBitrate"])
 	f, c := loggedIn(t)
 	f.json("POST /Items/m1/PlaybackInfo", playbackInfo(true, ""))
@@ -175,7 +178,14 @@ func TestProfileHEVCCopiedAndHDRKeptOnlyOnHDRScreen(t *testing.T) {
 	for _, tc := range []struct {
 		hdr    bool
 		ranges string
-	}{{false, "SDR"}, {true, "SDR|HDR10|HLG"}} {
+	}{
+		// Dolby Vision with an SDR base plays as SDR.
+		{false, "SDR|DOVIWithSDR"},
+		// Dolby Vision and HDR10+ play as their HDR10/HLG base on an HDR
+		// screen (Jellyfin drops what the screen can't use); only Dolby
+		// Vision without a fallback (DOVI) is converted.
+		{true, "SDR|DOVIWithSDR|HDR10|HLG|HDR10Plus|DOVIWithHDR10|DOVIWithHLG|DOVIWithHDR10Plus|DOVIWithEL|DOVIWithELHDR10Plus"},
+	} {
 		hevc.HDR = tc.hdr
 		p := Profile(hevc)
 		assert.Equal(t, "h264,hevc", hlsProfile(p)["VideoCodec"], "H.264 first: conversion never makes HEVC")
