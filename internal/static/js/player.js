@@ -427,16 +427,20 @@
       var f = r.width > 0 ? Math.min(1, Math.max(0, (clientX - r.left) / r.width)) : 0;
       return f * duration();
     }
-    function dragTo(clientX) {
-      dragTime = timeAt(clientX);
-      setSeekUI(dragTime);
+    // preview shows t on the seek bar (thumb, bubble, clock) without seeking.
+    function preview(t) {
+      setSeekUI(t);
       var d = duration();
-      bubble.textContent = clock(dragTime);
+      bubble.textContent = clock(t);
       bubble.hidden = false;
       var w = seek.clientWidth, half = bubble.offsetWidth / 2;
-      var x = d > 0 ? (dragTime / d) * w : 0;
+      var x = d > 0 ? (t / d) * w : 0;
       bubble.style.left = Math.max(half, Math.min(w - half, x)) + "px";
-      currentLabel.textContent = clock(dragTime);
+      currentLabel.textContent = clock(t);
+    }
+    function dragTo(clientX) {
+      dragTime = timeAt(clientX);
+      preview(dragTime);
     }
     seek.addEventListener("pointerdown", function (e) {
       if (e.button !== 0) return;
@@ -466,9 +470,45 @@
     });
     video.addEventListener("progress", showBuffered);
 
+    // Left and Right on the picture or the seek bar scrub: the thumb and the
+    // time bubble move, and the video jumps once, when the presses stop (or
+    // on OK), instead of reloading at every press. The step grows while the
+    // presses go on (a held key repeats), so a remote crosses a film quickly.
+    var scrubbing = false, scrubTime = 0, scrubCount = 0, scrubDir = 0, scrubTimer = null;
+    var SCRUB_MS = 800;
+    function scrubStep(n) { return n <= 5 ? 10 : n <= 15 ? 30 : n <= 30 ? 60 : 120; }
+    function scrub(dir) {
+      var d = duration();
+      if (!(d > 0)) { jump(10 * dir); return; } // unknown length: no bar to scrub along
+      if (!scrubbing) {
+        scrubbing = true;
+        scrubTime = video.currentTime;
+        scrubDir = 0;
+        root.classList.add("seeking");
+      }
+      if (dir !== scrubDir) scrubCount = 0; // turning back starts small again
+      scrubDir = dir;
+      scrubCount++;
+      var max = dl && !dl.finished && dl.upTo > 0 ? Math.max(0, dlLimit()) : d; // Watch now: not past what has arrived
+      scrubTime = Math.min(max, Math.max(0, scrubTime + dir * scrubStep(scrubCount)));
+      preview(scrubTime);
+      clearTimeout(scrubTimer);
+      scrubTimer = setTimeout(endScrub, SCRUB_MS);
+    }
+    function endScrub() {
+      if (!scrubbing) return;
+      clearTimeout(scrubTimer);
+      scrubbing = false;
+      root.classList.remove("seeking");
+      bubble.hidden = true;
+      video.currentTime = scrubTime;
+      showTime();
+      wake();
+    }
+
     function showTime() {
       showBuffered();
-      if (dragging) return;
+      if (dragging || scrubbing) return;
       setSeekUI(video.currentTime);
       currentLabel.textContent = clock(video.currentTime);
       totalLabel.textContent = clock(duration());
@@ -583,9 +623,17 @@
       }
       // iPhone may have the element methods but with fullscreen disabled.
       var enabled = "fullscreenEnabled" in document ? document.fullscreenEnabled : document.webkitFullscreenEnabled;
-      if (enabled && root.requestFullscreen) root.requestFullscreen().then(lockLandscape, noop);
+      if (enabled && root.requestFullscreen) return root.requestFullscreen().then(lockLandscape, noop);
       else if (enabled && root.webkitRequestFullscreen) { root.webkitRequestFullscreen(); lockLandscape(); }
       else videoFullscreen();
+    }
+    // fsHome is where focus goes in fullscreen when it isn't in the player:
+    // play/pause on the bar, where OK and the arrows make sense, else the
+    // fullscreen button (the narrow layout hides the bar's play/pause).
+    function fsHome() {
+      var t = root.querySelector('.player-bar [data-action="toggle"]');
+      var r = t && t.getBoundingClientRect();
+      return r && r.width > 0 && r.height > 0 ? t : fsButton;
     }
     function videoFullscreen() {
       if (video.webkitEnterFullscreen) { try { video.webkitEnterFullscreen(); } catch (_) {} }
@@ -610,7 +658,7 @@
       // Keep focus in the player when it goes fullscreen; Android WebView
       // drops it just after, so look again a moment later.
       if (full) {
-        var keep = function () { if (fsElement() === root && !root.contains(document.activeElement)) fsButton.focus({ preventScroll: true }); };
+        var keep = function () { if (fsElement() === root && !root.contains(document.activeElement)) fsHome().focus({ preventScroll: true }); };
         keep();
         setTimeout(keep, 300);
       }
@@ -717,7 +765,7 @@
     // from the picture to what precedes it (the header). the theme's remote navigation takes
     // over from there; it leaves keys alone while focus is in the player.
     // Left and Right walk along the buttons; on the picture and the seek
-    // bar they still skip.
+    // bar they scrub.
     var PRESSABLE = "a[href], button, summary, input, select, textarea, [tabindex]";
     function pressable(el) {
       if (root.contains(el) || el.disabled || el.tabIndex < 0 || el.closest("[hidden], [inert]")) return false;
@@ -764,8 +812,13 @@
         else if (f === root) leave(outside(false));
       }
     }
+    // The volume slider is passed over: on it Left and Right change the
+    // volume, so a remote coming back from settings got stuck turning it
+    // down, and a remote has its own volume. Mouse, touch and Tab still
+    // reach it.
     function moveAlongBar(key, f) {
-      var stops = barStops(), i = stops.indexOf(f), j = i + (key === "ArrowRight" ? 1 : -1);
+      var stops = barStops(), i = stops.indexOf(f), step = key === "ArrowRight" ? 1 : -1, j = i + step;
+      while (stops[j] && stops[j].matches(".player-volume")) j += step;
       if (i >= 0 && stops[j]) focusKeyboard(stops[j]); // the ends stay put
     }
 
@@ -809,9 +862,9 @@
       var inPlayer = focus && root.contains(focus);
       // In fullscreen only the player shows, but focus can be outside it:
       // Android WebView drops it when it moves the page into its fullscreen
-      // view. Keys then go to the player, from its fullscreen button.
+      // view. Keys then go to the player, from its play/pause.
       if (!inPlayer && fsElement() === root) {
-        fsButton.focus({ preventScroll: true });
+        fsHome().focus({ preventScroll: true });
         focus = document.activeElement;
         inPlayer = root.contains(focus);
       }
@@ -840,13 +893,14 @@
       if (e.key === " " && e.target.closest && e.target.closest("button") && keyboardFocused(e.target)) return;
       // A remote's OK (Enter) on the picture plays or pauses, as a click on
       // it does; on a button it stays that button's own press.
+      if (e.key === "Enter" && scrubbing) { e.preventDefault(); endScrub(); return; } // OK: jump now
       if (e.key === "Enter" && (focus === root || focus === video)) { e.preventDefault(); toggle(); return; }
       if (inPlayer && (e.key === "ArrowUp" || e.key === "ArrowDown")) { e.preventDefault(); moveVertical(e.key); return; }
       if (inPlayer && (e.key === "ArrowLeft" || e.key === "ArrowRight") && inBar(focus)) { e.preventDefault(); moveAlongBar(e.key, focus); return; }
       switch (e.key) {
         case " ": case "k": e.preventDefault(); toggle(); break;
-        case "ArrowLeft": e.preventDefault(); jump(-10); break;
-        case "ArrowRight": e.preventDefault(); jump(10); break;
+        case "ArrowLeft": e.preventDefault(); scrub(-1); break;
+        case "ArrowRight": e.preventDefault(); scrub(1); break;
         case "f": case "F": e.preventDefault(); fullscreen(); break;
         case "m": case "M": e.preventDefault(); toggleMute(); break;
       }
@@ -871,7 +925,7 @@
       root.classList.remove("idle");
       clearTimeout(idleTimer);
       idleTimer = setTimeout(function () {
-        if (!video.paused && !menuOpen() && !dragging) root.classList.add("idle");
+        if (!video.paused && !menuOpen() && !dragging && !scrubbing) root.classList.add("idle");
       }, 3000);
     }
     function showControls() { wake(); }
@@ -962,6 +1016,13 @@
     // fullscreen, and the arrows reach the other controls from there. The
     // player itself (when there's no such button) takes it otherwise.
     (fsButton.hidden ? root : fsButton).focus({ preventScroll: true });
+    // In the app (TV and phone) the video opens fullscreen. The press that
+    // opened the page is what lets it ask; when the browser refuses (no
+    // recent press, e.g. a reload), the player just stays on the page.
+    if (window.HomeServerApp && !fsButton.hidden && !fsElement()) {
+      var asked = fullscreen();
+      if (asked) asked.then(function () { if (fsElement() === root) fsHome().focus({ preventScroll: true }); });
+    }
     wake();
     load({ start: startAt });
 
@@ -977,6 +1038,7 @@
       listeners.forEach(function (l) { l[0].removeEventListener(l[1], l[2], l[3]); });
       clearTimeout(idleTimer);
       clearTimeout(tapTimer);
+      clearTimeout(scrubTimer);
       clearInterval(dlTimer);
       clearTimeout(flashes.left.timer);
       clearTimeout(flashes.right.timer);
