@@ -20,7 +20,7 @@ only be reachable through that proxy).
   `downloads/<hash>/` (unfinished ones too, never inside its container).
 - **The app** files finished downloads into `library/Movies/<Title> (<Year>)/`
   or `library/Shows/<Title>/` with hard links (no copies, the torrent keeps
-  seeding), stops seeding 72 hours after a download finishes, keeps each
+  seeding), stops seeding 96 hours after a download finishes, keeps each
   person's place in every video, and passes all video and images through
   itself, adding Jellyfin's token on the server side. The browser never
   sees the token, and only Jellyfin's video and image addresses can be

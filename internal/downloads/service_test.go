@@ -550,14 +550,16 @@ func TestEditWhileDownloading(t *testing.T) {
 	assert.ErrorIs(t, e.s.Edit(context.Background(), "nope", "movie", "X", 2000), ErrNotFound)
 }
 
-func TestPollStopsAfter72h(t *testing.T) {
+func TestPollStopsAfter96h(t *testing.T) {
+	// 96 hours, a day past the 72 trackers usually ask for: they count only
+	// time they saw seeding, not restarts or gaps between check-ins.
 	e := newEnv(t)
 	e.addMovie(t, "old", "Old", 2000)
 	e.addMovie(t, "young", "Young", 2000)
 	e.addMovie(t, "done", "Done", 2000)
-	e.t.set(transmission.Torrent{Hash: "old", PercentDone: 1, Files: []transmission.File{e.file(t, "old", "o/o.mkv")}, DoneDate: e.now.Add(-72*time.Hour - time.Minute)})
-	e.t.set(transmission.Torrent{Hash: "young", PercentDone: 1, Files: []transmission.File{e.file(t, "young", "y/y.mkv")}, DoneDate: e.now.Add(-71 * time.Hour)})
-	e.t.set(transmission.Torrent{Hash: "done", PercentDone: 1, Files: []transmission.File{e.file(t, "done", "d/d.mkv")}, DoneDate: e.now.Add(-100 * time.Hour), Stopped: true})
+	e.t.set(transmission.Torrent{Hash: "old", PercentDone: 1, Files: []transmission.File{e.file(t, "old", "o/o.mkv")}, DoneDate: e.now.Add(-96*time.Hour - time.Minute)})
+	e.t.set(transmission.Torrent{Hash: "young", PercentDone: 1, Files: []transmission.File{e.file(t, "young", "y/y.mkv")}, DoneDate: e.now.Add(-95 * time.Hour)})
+	e.t.set(transmission.Torrent{Hash: "done", PercentDone: 1, Files: []transmission.File{e.file(t, "done", "d/d.mkv")}, DoneDate: e.now.Add(-120 * time.Hour), Stopped: true})
 	require.NoError(t, e.s.Poll(context.Background()))
 	assert.Equal(t, []string{"old"}, e.t.stopped)
 	require.NoError(t, e.s.Poll(context.Background()))
@@ -666,7 +668,7 @@ func TestPauseSeeding(t *testing.T) {
 	assert.False(t, d.SeedingDone, "paused, not done")
 
 	// Its seeding time ends while paused: it's done, and Resume leaves it stopped.
-	e.now = e.now.Add(73 * time.Hour)
+	e.now = e.now.Add(97 * time.Hour)
 	d = e.get(t, "h1")
 	assert.False(t, d.Paused)
 	assert.True(t, d.SeedingDone)

@@ -99,10 +99,12 @@ type Service struct {
 	watch watchState // speeds and bit rates, for Watch now (speed.go)
 }
 
-// New makes the service; seeding lasts 72 hours.
+// New makes the service; seeding lasts 96 hours: a day past the 72 that
+// trackers usually ask for, since they count only time they saw seeding,
+// not restarts or the gaps between check-ins.
 func New(store Store, t Torrents, lib Library, dataDir string) *Service {
 	return &Service{store: store, t: t, lib: lib, dataDir: dataDir, pending: map[string]bool{},
-		SeedFor: 72 * time.Hour, Now: time.Now, Log: log.Default(),
+		SeedFor: 96 * time.Hour, Now: time.Now, Log: log.Default(),
 		PortEvery: 10 * time.Minute, StallAfter: time.Minute, live: liveState{stalledSince: map[string]time.Time{}},
 		watch: newWatchState()}
 }
