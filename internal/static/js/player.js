@@ -161,6 +161,7 @@
       if ("sub" in opts) body.sub = opts.sub;
       busy(true);
       root.classList.add("loading");
+      resetStats();
       return fetch("/play/" + parts[part].id, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -213,6 +214,7 @@
           backBufferLength: 10
         });
         hls.on(window.Hls.Events.ERROR, function (_, data) { if (data.fatal) showError(); });
+        watchHls(hls);
         hls.loadSource(s.url);
         hls.attachMedia(video);
       } else {
@@ -745,6 +747,7 @@
         case "settings": if (menuOpen()) closeMenu(); else openMenu(); break;
         case "mute": toggleMute(); break;
         case "start-over": startOver(); break;
+        case "stats": closeMenu(); settingsBtn.focus(); showStats(statsBox.hidden); break;
       }
     });
 
@@ -883,7 +886,7 @@
         inPlayer = root.contains(focus);
       }
       var onPage = !focus || focus === document.body || focus === document.documentElement;
-      if (!inPlayer && !(onPage && /^[kfmKFM]$/.test(e.key)) && !(e.key === "Escape" && menuOpen())) return;
+      if (!inPlayer && !(onPage && /^[kfmiKFMI]$/.test(e.key)) && !(e.key === "Escape" && menuOpen())) return;
       wake();
       if (e.key === "Escape" && menuOpen()) { e.preventDefault(); closeMenu(); settingsBtn.focus(); return; }
       if (menuOpen() && menu.contains(document.activeElement)) {
@@ -917,6 +920,7 @@
         case "ArrowRight": e.preventDefault(); scrub(1); break;
         case "f": case "F": e.preventDefault(); fullscreen(); break;
         case "m": case "M": e.preventDefault(); toggleMute(); break;
+        case "i": case "I": e.preventDefault(); showStats(statsBox.hidden); break;
       }
     });
 
@@ -1026,6 +1030,195 @@
     on(document, "htmx:beforeRequest", saveSize);
     on(window, "pagehide", function () { saveSize(); if (!leaving) { leaving = true; save("stop"); } });
 
+    // --- Playback stats (i, or Settings > Playback stats): what the browser
+    // and Jellyfin see, to tell a slow network from a slow conversion or a
+    // struggling decoder. Counted from each stream's start, so they're there
+    // whenever the panel opens; the panel stays open from video to video.
+    var STATS_KEY = "media.player.stats";
+    var statsBox = root.querySelector(".player-stats");
+    var st = null;     // this stream's counts
+    var seekWait = false; // a wait for data that a seek caused, not a stall
+    function resetStats() {
+      st = { loadAt: performance.now(), startup: 0, stalls: 0, stallTime: 0, stallAt: 0, lastStall: 0,
+        freezes: 0, lastT: -1, sameSince: 0, frozen: false, frags: [], errors: 0, lastError: "",
+        samples: [], tc: null, tcAt: 0, tcBusy: false };
+      seekWait = false;
+    }
+    resetStats();
+
+    function watchHls(h) {
+      var E = window.Hls.Events;
+      h.on(E.FRAG_LOADED, function (_, data) {
+        var f = data.frag, s = f && f.stats;
+        if (!s || f.type !== "main" || !s.loading) return;
+        st.frags.push({ dur: f.duration, bytes: s.loaded, ms: Math.max(1, s.loading.end - s.loading.start),
+          ttfb: Math.max(0, s.loading.first - s.loading.start) });
+        if (st.frags.length > 10) st.frags.shift();
+      });
+      h.on(E.ERROR, function (_, data) {
+        st.errors++;
+        st.lastError = data.details + (data.fatal ? " (fatal)" : "");
+      });
+    }
+
+    function bufferEnd() {
+      var b = video.buffered, t = video.currentTime;
+      for (var i = 0; i < b.length; i++) if (b.start(i) <= t + 0.5 && b.end(i) >= t) return b.end(i);
+      return t;
+    }
+    function frames() {
+      if (video.getVideoPlaybackQuality) {
+        var q = video.getVideoPlaybackQuality();
+        return { dropped: q.droppedVideoFrames, total: q.totalVideoFrames };
+      }
+      return { dropped: video.webkitDroppedFrameCount || 0, total: video.webkitDecodedFrameCount || 0 };
+    }
+
+    video.addEventListener("seeking", function () { seekWait = true; st.samples = []; });
+    video.addEventListener("seeked", function () { seekWait = false; });
+    video.addEventListener("waiting", function () {
+      if (!video.paused && !seekWait && st.startup && !st.stallAt) st.stallAt = performance.now();
+    });
+    function endStall() {
+      if (!st.stallAt) return;
+      var d = performance.now() - st.stallAt;
+      st.stallAt = 0;
+      st.stalls++;
+      st.stallTime += d;
+      st.lastStall = d;
+    }
+    video.addEventListener("playing", function () {
+      if (!st.startup) st.startup = performance.now() - st.loadAt;
+      endStall();
+      seekWait = false;
+    });
+    video.addEventListener("pause", endStall);
+    video.addEventListener("error", function () {
+      st.errors++;
+      st.lastError = "video " + (video.error ? video.error.code + " " + (video.error.message || "") : "");
+    });
+
+    // sample runs every second: the buffer's growth and dropped frames over
+    // the last 5 seconds, and freezes: playing, not waiting for data, yet
+    // the picture doesn't move (a stuck decoder or a buffer hls.js can't
+    // get past, which the browser doesn't report as waiting).
+    function sample() {
+      var now = performance.now(), f = frames();
+      st.samples.push({ t: now, end: bufferEnd(), dropped: f.dropped, total: f.total });
+      while (st.samples.length > 6) st.samples.shift();
+      var moving = video.currentTime !== st.lastT;
+      st.lastT = video.currentTime;
+      if (video.paused || video.seeking || st.stallAt || !st.startup || moving) {
+        st.sameSince = 0;
+        st.frozen = false;
+      } else if (!st.sameSince) {
+        st.sameSince = now;
+      } else if (!st.frozen && now - st.sameSince > 2000) {
+        st.frozen = true;
+        st.freezes++;
+      }
+      if (!statsBox.hidden) {
+        pollTranscode();
+        renderStats();
+      }
+    }
+    var statsTimer = setInterval(sample, 1000);
+
+    // Jellyfin's conversion speed, every 2 seconds while the panel shows.
+    function pollTranscode() {
+      if (!session || session.direct || st.tcBusy || performance.now() - st.tcAt < 2000) return;
+      var mine = st;
+      mine.tcBusy = true;
+      fetch("/play/" + parts[part].id + "/stats?ms=" + encodeURIComponent(session.mediaSourceId), { credentials: "same-origin" })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (t) { mine.tc = t; })
+        .catch(noop)
+        .then(function () { mine.tcBusy = false; mine.tcAt = performance.now(); });
+    }
+
+    function mbit(bps) { return (bps / 1e6).toFixed(bps < 1e7 ? 1 : 0) + " Mbit/s"; }
+    function secs(ms) { return (ms / 1000).toFixed(1) + " s"; }
+    function statRows() {
+      var rows = [], info = (session && session.info) || {}, tc = st.tc;
+      function row(k, v, bad) { rows.push([k, v, !!bad]); }
+      var mode = !session ? "…" : session.direct ? "direct play" :
+        "HLS via " + (caps.hls ? "the browser" : "hls.js") +
+        (tc && tc.active ? (tc.videoDirect ? ", video copied" : ", video converted") : "");
+      row("Mode", mode);
+      if (info.reasons && info.reasons.length) row("Why", info.reasons.join(", "));
+      if (info.videoCodec) {
+        row("Source", [info.videoCodec, info.width + "×" + info.height, info.fps ? info.fps.toFixed(3).replace(/\.?0+$/, "") + " fps" : "",
+          info.videoRange, info.container, info.bitrate ? mbit(info.bitrate) : ""].filter(Boolean).join(" · "));
+      }
+      row("Showing", (video.videoWidth || 0) + "×" + (video.videoHeight || 0) + " on " +
+        Math.round(screen.width * devicePixelRatio) + "×" + Math.round(screen.height * devicePixelRatio) +
+        (caps.hdr ? ", HDR screen" : ", SDR screen"));
+
+      var ahead = Math.max(0, bufferEnd() - video.currentTime);
+      var sm = st.samples, grow = "";
+      if (sm.length > 1) {
+        var a = sm[0], z = sm[sm.length - 1], dt = (z.t - a.t) / 1000;
+        if (dt > 0) grow = " · grows " + ((z.end - a.end) / dt).toFixed(2) + " s/s";
+      }
+      row("Buffer", ahead.toFixed(1) + " s ahead" + grow, !video.paused && ahead < 2);
+
+      if (hls) {
+        row("Bandwidth", "hls.js estimate " + mbit(hls.bandwidthEstimate || 0));
+        if (st.frags.length) {
+          var dur = 0, ms = 0, bytes = 0, ttfb = 0;
+          st.frags.forEach(function (f) { dur += f.dur; ms += f.ms; bytes += f.bytes; ttfb += f.ttfb; });
+          var x = dur * 1000 / ms;
+          row("Segments", st.frags.length + " last: " + x.toFixed(1) + "× realtime · " + mbit(bytes * 8000 / ms) +
+            " · stream " + mbit(bytes * 8 / dur) + " · first byte " + Math.round(ttfb / st.frags.length) + " ms", x < 1.2);
+          var l = st.frags[st.frags.length - 1];
+          row("Last segment", l.dur.toFixed(1) + " s of video, " + (l.bytes / 1e6).toFixed(1) + " MB in " + secs(l.ms) +
+            " (first byte " + Math.round(l.ttfb) + " ms)");
+        }
+      }
+      if (session && !session.direct) {
+        if (!tc) row("Jellyfin", "…");
+        else if (!tc.active) row("Jellyfin", "not converting now");
+        else {
+          var speed = info.fps && tc.fps ? tc.fps / info.fps : 0;
+          var what = (tc.videoDirect ? "video copied" : "video to " + tc.videoCodec + (tc.hwAccel && tc.hwAccel !== "none" ? " (" + tc.hwAccel + ")" : " (CPU)")) +
+            " · audio " + (tc.audioDirect ? "copied" : "to " + tc.audioCodec);
+          row("Jellyfin", what);
+          var done = tc.completion >= 99.9;
+          row("Conversion", (tc.fps ? tc.fps.toFixed(0) + " fps" : "? fps") + (speed ? " = " + speed.toFixed(2) + "× realtime" : "") +
+            " · " + (tc.completion || 0).toFixed(1) + "% done" + (tc.bitrate ? " · " + mbit(tc.bitrate) : ""), speed && speed < 1.05 && !done);
+          if (tc.reasons && tc.reasons.length) row("Jellyfin why", tc.reasons.join(", "));
+        }
+      }
+      var f = frames(), recent = sm.length > 1 ? f.dropped - sm[0].dropped : 0;
+      row("Frames", "dropped " + f.dropped + " of " + f.total + (sm.length > 1 ? " · " + recent + " in last 5 s" : ""), recent > 0);
+      var stalling = st.stallAt ? " · stalled now " + secs(performance.now() - st.stallAt) : "";
+      row("Stalls", st.stalls + (st.stalls ? " · " + secs(st.stallTime) + " in all · last " + secs(st.lastStall) : "") + stalling,
+        st.stalls > 0 || st.stallAt);
+      row("Freezes", st.freezes + (st.frozen ? " · frozen now" : "") + " (picture stopped without waiting for data)", st.freezes > 0);
+      row("Started in", !st.startup ? "…" : st.startup < 1000 ? Math.round(st.startup) + " ms" : secs(st.startup));
+      row("State", "readyState " + video.readyState + " · networkState " + video.networkState + (video.paused ? " · paused" : ""));
+      if (st.errors) row("Errors", st.errors + " · last " + st.lastError, true);
+      return rows;
+    }
+    function renderStats() {
+      statsBox.replaceChildren.apply(statsBox, statRows().map(function (r) {
+        var div = document.createElement("div"), k = document.createElement("span"), v = document.createElement("span");
+        k.className = "k";
+        k.textContent = r[0];
+        v.textContent = r[1];
+        if (r[2]) v.className = "bad";
+        div.appendChild(k);
+        div.appendChild(v);
+        return div;
+      }));
+    }
+    function showStats(on) {
+      statsBox.hidden = !on;
+      try { if (on) localStorage.setItem(STATS_KEY, "1"); else localStorage.removeItem(STATS_KEY); } catch (_) {}
+      if (on) { st.tcAt = 0; pollTranscode(); renderStats(); }
+    }
+    try { if (localStorage.getItem(STATS_KEY)) showStats(true); } catch (_) {}
+
     // Focus starts on the fullscreen button: on a TV remote OK then goes
     // fullscreen, and the arrows reach the other controls from there. The
     // player itself (when there's no such button) takes it otherwise.
@@ -1054,6 +1247,7 @@
       clearTimeout(tapTimer);
       clearTimeout(scrubTimer);
       clearInterval(dlTimer);
+      clearInterval(statsTimer);
       clearTimeout(flashes.left.timer);
       clearTimeout(flashes.right.timer);
       if (hls) { hls.destroy(); hls = null; }

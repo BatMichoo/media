@@ -345,3 +345,49 @@ func TestWatchPageStartOver(t *testing.T) {
 	require.Equal(t, 1, b.Length())
 	assert.NotEqual(t, "player.start_over", strings.TrimSpace(b.Text()))
 }
+
+func TestPlaySendsSourceInfo(t *testing.T) {
+	a := newApp(t)
+	src := source()
+	src.Info = jellyfin.SourceInfo{Container: "mkv", VideoCodec: "hevc", Width: 3840, Height: 2160, FPS: 23.976,
+		VideoRange: "HDR10", Bitrate: 72_000_000, Reasons: []string{"ContainerNotSupported"}}
+	a.play.src = src
+	w, out := a.postJSON(t, "/play/"+vid, map[string]any{"caps": browserCaps})
+	require.Equal(t, 200, w.Code)
+	info := out["info"].(map[string]any)
+	assert.Equal(t, "hevc", info["videoCodec"])
+	assert.Equal(t, 3840.0, info["width"])
+	assert.Equal(t, 23.976, info["fps"])
+	assert.Equal(t, "HDR10", info["videoRange"])
+	assert.Equal(t, []any{"ContainerNotSupported"}, info["reasons"])
+}
+
+func TestPlayStats(t *testing.T) {
+	a := newApp(t)
+	w, _ := a.get(t, "/play/"+vid+"/stats?ms="+vid)
+	require.Equal(t, 200, w.Code)
+	var out map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
+	assert.Equal(t, false, out["active"], "nothing converted")
+	assert.Equal(t, []string{vid + " " + vid}, a.play.tcAsked)
+
+	a.play.tc = &jellyfin.Transcode{VideoDirect: true, FPS: 120, Completion: 40, HWAccel: "vaapi", Reasons: []string{"AudioCodecNotSupported"}}
+	w, _ = a.get(t, "/play/"+vid+"/stats?ms="+vid)
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
+	assert.Equal(t, true, out["active"])
+	assert.Equal(t, true, out["videoDirect"])
+	assert.Equal(t, 120.0, out["fps"])
+	assert.Equal(t, "vaapi", out["hwAccel"])
+	assert.Equal(t, "no-store", w.Header().Get("Cache-Control"))
+}
+
+func TestPlayStatsBadRequests(t *testing.T) {
+	a := newApp(t)
+	w, _ := a.get(t, "/play/nothex/stats")
+	assert.Equal(t, 404, w.Code)
+	w, _ = a.get(t, "/play/"+vid+"/stats?ms=../x")
+	assert.Equal(t, 404, w.Code)
+	a.play.tcErr = errDown
+	w, _ = a.get(t, "/play/"+vid+"/stats")
+	assert.Equal(t, 502, w.Code)
+}

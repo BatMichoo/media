@@ -28,6 +28,7 @@ type Catalog interface {
 type Player interface {
 	Play(ctx context.Context, itemID string, caps jellyfin.Caps, audioIndex, subIndex *int, startSeconds float64) (jellyfin.Source, error)
 	Report(ctx context.Context, event, itemID, mediaSourceID, playSessionID string, positionSeconds float64) error
+	Transcode(ctx context.Context, itemID, mediaSourceID string) (jellyfin.Transcode, bool, error)
 }
 
 // Downloads is adding, listing, editing and removing torrents.

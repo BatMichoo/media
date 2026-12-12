@@ -50,6 +50,21 @@ type Source struct {
 	PlaySessionID, MediaSourceID string
 	Subtitles, Audio             []Track
 	DurationSeconds              float64
+	Info                         SourceInfo
+}
+
+// SourceInfo is what the file is and why Jellyfin converts it, for the
+// player's stats.
+type SourceInfo struct {
+	Container    string
+	Bitrate      int // bits per second, the whole file
+	VideoCodec   string
+	Width        int
+	Height       int
+	FPS          float64
+	VideoRange   string   // Jellyfin's VideoRangeType: SDR, HDR10, DOVIWithHDR10…
+	VideoBitrate int      // bits per second
+	Reasons      []string // why it isn't played directly (Jellyfin's TranscodeReasons)
 }
 
 // Profile is the device profile for these caps: play directly what the
@@ -129,10 +144,15 @@ func (c *Client) Play(ctx context.Context, itemID string, caps Caps, audioIndex,
 			SupportsDirectPlay bool
 			TranscodingUrl     string
 			RunTimeTicks       int64
+			Container          string
+			Bitrate            int
 			MediaStreams       []struct {
 				Type, Codec, Language, DisplayTitle string
 				Index                               int
 				IsDefault, IsTextSubtitleStream     bool
+				Width, Height, BitRate              int
+				RealFrameRate, AverageFrameRate     float64
+				VideoRangeType                      string
 			}
 		}
 	}
@@ -147,6 +167,7 @@ func (c *Client) Play(ctx context.Context, itemID string, caps Caps, audioIndex,
 		PlaySessionID:   out.PlaySessionId,
 		MediaSourceID:   ms.Id,
 		DurationSeconds: float64(ms.RunTimeTicks) / ticksPerSecond,
+		Info:            SourceInfo{Container: ms.Container, Bitrate: ms.Bitrate},
 	}
 	switch {
 	case ms.SupportsDirectPlay:
@@ -155,6 +176,7 @@ func (c *Client) Play(ctx context.Context, itemID string, caps Caps, audioIndex,
 		src.URL = "/Videos/" + url.PathEscape(itemID) + "/stream?" + q.Encode()
 	case ms.TranscodingUrl != "":
 		src.URL = StripToken(ms.TranscodingUrl)
+		src.Info.Reasons = transcodeReasons(ms.TranscodingUrl)
 	default:
 		return Source{}, fmt.Errorf("jellyfin: %s can't be played here", itemID)
 	}
@@ -166,9 +188,29 @@ func (c *Client) Play(ctx context.Context, itemID string, caps Caps, audioIndex,
 			src.Subtitles = append(src.Subtitles, t)
 		case "Audio":
 			src.Audio = append(src.Audio, t)
+		case "Video":
+			if src.Info.VideoCodec == "" {
+				fps := s.RealFrameRate
+				if fps == 0 {
+					fps = s.AverageFrameRate
+				}
+				src.Info.VideoCodec, src.Info.Width, src.Info.Height = s.Codec, s.Width, s.Height
+				src.Info.FPS, src.Info.VideoRange, src.Info.VideoBitrate = fps, s.VideoRangeType, s.BitRate
+			}
 		}
 	}
 	return src, nil
+}
+
+// transcodeReasons reads TranscodeReasons from a transcoding URL
+// ("ContainerNotSupported,AudioCodecNotSupported").
+func transcodeReasons(raw string) []string {
+	_, query, _ := strings.Cut(raw, "?")
+	q, err := url.ParseQuery(query)
+	if err != nil || q.Get("TranscodeReasons") == "" {
+		return nil
+	}
+	return strings.Split(q.Get("TranscodeReasons"), ",")
 }
 
 // StripToken removes api_key / ApiKey query parameters (any case) from a

@@ -19,6 +19,7 @@ import (
 func (h *web) registerPlayer(g *gin.RouterGroup) {
 	g.GET("/watch/:id", h.watch)
 	g.POST("/play/:id", h.play)
+	g.GET("/play/:id/stats", h.playStats)
 	g.POST("/progress", h.progress)
 	g.POST("/progress/reset", h.resetProgress)
 	g.POST("/prefs", h.prefs)
@@ -139,6 +140,36 @@ type playResponse struct {
 	AudioTracks   []trackJSON `json:"audioTracks"`
 	Sub           *int        `json:"sub"`
 	Audio         *int        `json:"audio"`
+	Info          sourceJSON  `json:"info"`
+}
+
+// sourceJSON is the file being played, for the player's stats.
+type sourceJSON struct {
+	Container    string   `json:"container"`
+	Bitrate      int      `json:"bitrate"`
+	VideoCodec   string   `json:"videoCodec"`
+	Width        int      `json:"width"`
+	Height       int      `json:"height"`
+	FPS          float64  `json:"fps"`
+	VideoRange   string   `json:"videoRange"`
+	VideoBitrate int      `json:"videoBitrate"`
+	Reasons      []string `json:"reasons"`
+}
+
+// transcodeJSON is Jellyfin's conversion as it goes, for the player's stats.
+type transcodeJSON struct {
+	Active      bool     `json:"active"`
+	VideoDirect bool     `json:"videoDirect"`
+	AudioDirect bool     `json:"audioDirect"`
+	VideoCodec  string   `json:"videoCodec"`
+	AudioCodec  string   `json:"audioCodec"`
+	HWAccel     string   `json:"hwAccel"`
+	FPS         float64  `json:"fps"`
+	Completion  float64  `json:"completion"`
+	Bitrate     int      `json:"bitrate"`
+	Width       int      `json:"width"`
+	Height      int      `json:"height"`
+	Reasons     []string `json:"reasons"`
 }
 
 // play answers how to play one part in this browser. Without "audio" or
@@ -215,7 +246,7 @@ func (h *web) play(c *gin.Context) {
 	}
 	resp := playResponse{URL: StreamURL(src.URL), Direct: src.Direct, PlaySessionID: src.PlaySessionID,
 		MediaSourceID: src.MediaSourceID, Duration: src.DurationSeconds, Sub: sub, Audio: audio,
-		Subtitles: []trackJSON{}, AudioTracks: []trackJSON{}}
+		Subtitles: []trackJSON{}, AudioTracks: []trackJSON{}, Info: sourceView(src.Info)}
 	for _, t := range src.Subtitles {
 		tj := trackJSON{Index: t.Index, Label: t.Label, Lang: t.Lang, Image: t.Image}
 		if !t.Image {
@@ -229,6 +260,43 @@ func (h *web) play(c *gin.Context) {
 	}
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, resp)
+}
+
+func sourceView(i jellyfin.SourceInfo) sourceJSON {
+	reasons := i.Reasons
+	if reasons == nil {
+		reasons = []string{}
+	}
+	return sourceJSON{Container: i.Container, Bitrate: i.Bitrate, VideoCodec: i.VideoCodec, Width: i.Width,
+		Height: i.Height, FPS: i.FPS, VideoRange: i.VideoRange, VideoBitrate: i.VideoBitrate, Reasons: reasons}
+}
+
+// playStats answers how Jellyfin's conversion of a playing part is going
+// (?ms= its media source); active is false when it isn't being converted.
+func (h *web) playStats(c *gin.Context) {
+	id, ms := c.Param("id"), c.Query("ms")
+	if !itemID.MatchString(id) || (ms != "" && !itemID.MatchString(ms)) {
+		c.Status(http.StatusNotFound)
+		return
+	}
+	t, ok, err := h.d.Player.Transcode(c.Request.Context(), id, ms)
+	if err != nil {
+		log.Printf("transcode stats %s: %v", id, err)
+		c.JSON(http.StatusBadGateway, gin.H{"error": i18n.T(lang(c), "error.generic")})
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	if !ok {
+		c.JSON(http.StatusOK, transcodeJSON{Reasons: []string{}})
+		return
+	}
+	reasons := t.Reasons
+	if reasons == nil {
+		reasons = []string{}
+	}
+	c.JSON(http.StatusOK, transcodeJSON{Active: true, VideoDirect: t.VideoDirect, AudioDirect: t.AudioDirect,
+		VideoCodec: t.VideoCodec, AudioCodec: t.AudioCodec, HWAccel: t.HWAccel, FPS: t.FPS,
+		Completion: t.Completion, Bitrate: t.Bitrate, Width: t.Width, Height: t.Height, Reasons: reasons})
 }
 
 // optionalIndex reads a track index that may be missing (given=false),

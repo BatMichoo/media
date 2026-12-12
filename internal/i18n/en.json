@@ -111,6 +111,7 @@
   "player.seek": "Seek",
   "player.volume": "Volume",
   "player.start_over": "Start over",
+  "player.stats": "Playback stats",
   "player.subSize": "Subtitle size",
   "player.smaller": "Smaller subtitles",
   "player.larger": "Larger subtitles",

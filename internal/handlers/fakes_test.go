@@ -333,6 +333,9 @@ type fakePlayer struct {
 	err     error
 	calls   []playCall
 	reports []string
+	tc      *jellyfin.Transcode // nil: nothing being converted
+	tcErr   error
+	tcAsked []string
 }
 
 type playCall struct {
@@ -345,6 +348,14 @@ type playCall struct {
 func (p *fakePlayer) Play(_ context.Context, item string, caps jellyfin.Caps, aud, sub *int, start float64) (jellyfin.Source, error) {
 	p.calls = append(p.calls, playCall{item, caps, aud, sub, start})
 	return p.src, p.err
+}
+
+func (p *fakePlayer) Transcode(_ context.Context, item, ms string) (jellyfin.Transcode, bool, error) {
+	p.tcAsked = append(p.tcAsked, item+" "+ms)
+	if p.tc == nil {
+		return jellyfin.Transcode{}, false, p.tcErr
+	}
+	return *p.tc, true, p.tcErr
 }
 
 func (p *fakePlayer) Report(_ context.Context, event, item, ms, ps string, pos float64) error {
