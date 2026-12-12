@@ -128,6 +128,16 @@
         hdr: !!(window.matchMedia && matchMedia("(dynamic-range: high)").matches) };
     })();
 
+    // nativeHls says whether the browser plays HLS itself. Only Safari's
+    // is trusted: Chrome's (Android and desktop) can't read Jellyfin's HEVC
+    // stream (DEMUXER_ERROR_COULD_NOT_PARSE: no frame ever shows), so
+    // hls.js plays wherever it can.
+    function nativeHls() {
+      if (!caps.hls) return false;
+      if (!(window.Hls && window.Hls.isSupported())) return true;
+      return /Apple/.test(navigator.vendor || "");
+    }
+
     function clock(s) {
       s = Math.max(0, Math.floor(s || 0));
       var h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, sec = s % 60;
@@ -197,7 +207,7 @@
         });
       };
       video.addEventListener("loadedmetadata", seekTo, { once: true });
-      if (s.direct || caps.hls) {
+      if (s.direct || nativeHls()) {
         video.src = s.url;
       } else if (window.Hls && window.Hls.isSupported()) {
         // Buffer by size, not by time: hls.js's 30 s default is about
@@ -1142,7 +1152,7 @@
       var rows = [], info = (session && session.info) || {}, tc = st.tc;
       function row(k, v, bad) { rows.push([k, v, !!bad]); }
       var mode = !session ? "…" : session.direct ? "direct play" :
-        "HLS via " + (caps.hls ? "the browser" : "hls.js") +
+        "HLS via " + (nativeHls() ? "the browser" : "hls.js") +
         (tc && tc.active ? (tc.videoDirect ? ", video copied" : ", video converted") : "");
       row("Mode", mode);
       if (info.reasons && info.reasons.length) row("Why", info.reasons.join(", "));
