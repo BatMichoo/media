@@ -105,6 +105,16 @@
     var lastSave = 0;
     var leaving = false;
 
+    // The screen, as the TV app sees it (HomeServerApp.display): WebView
+    // gives the page the size it is drawn at (1080p on most TVs) and never
+    // says the screen shows HDR. null outside the app, or in an older app.
+    var appScreen = (function () {
+      try {
+        var a = window.HomeServerApp;
+        return a && typeof a.display === "function" ? JSON.parse(a.display()) : null;
+      } catch (_) { return null; }
+    })();
+
     // What this browser can play, for Jellyfin's device profile.
     var caps = (function () {
       var v = document.createElement("video");
@@ -125,7 +135,8 @@
       Object.keys(ac).forEach(function (k) { if (ok(ac[k])) audio.push(k); });
       return { containers: containers, videoCodecs: video, audioCodecs: audio,
         hls: v.canPlayType("application/vnd.apple.mpegurl") !== "",
-        hdr: !!(window.matchMedia && matchMedia("(dynamic-range: high)").matches) };
+        hdr: !!(window.matchMedia && matchMedia("(dynamic-range: high)").matches) ||
+          !!(appScreen && appScreen.hdr && (appScreen.hdr.indexOf("hdr10") >= 0 || appScreen.hdr.indexOf("hlg") >= 0)) };
     })();
 
     // nativeHls says whether the browser plays HLS itself. Only Safari's
@@ -1160,9 +1171,13 @@
         row("Source", [info.videoCodec, info.width + "×" + info.height, info.fps ? info.fps.toFixed(3).replace(/\.?0+$/, "") + " fps" : "",
           info.videoRange, info.container, info.bitrate ? mbit(info.bitrate) : ""].filter(Boolean).join(" · "));
       }
-      row("Showing", (video.videoWidth || 0) + "×" + (video.videoHeight || 0) + " on " +
-        Math.round(screen.width * devicePixelRatio) + "×" + Math.round(screen.height * devicePixelRatio) +
-        (caps.hdr ? ", HDR screen" : ", SDR screen"));
+      var screenSize = appScreen && appScreen.maxWidth ?
+        appScreen.maxWidth + "×" + appScreen.maxHeight +
+          (appScreen.width !== appScreen.maxWidth ? " (now " + appScreen.width + "×" + appScreen.height + ")" : "") :
+        Math.round(screen.width * devicePixelRatio) + "×" + Math.round(screen.height * devicePixelRatio);
+      var hdrKinds = appScreen && appScreen.hdr && appScreen.hdr.length ? " (" + appScreen.hdr.join(", ") + ")" : "";
+      row("Showing", (video.videoWidth || 0) + "×" + (video.videoHeight || 0) + " on " + screenSize +
+        (caps.hdr ? ", HDR screen" + hdrKinds : ", SDR screen"));
 
       var ahead = Math.max(0, bufferEnd() - video.currentTime);
       var sm = st.samples, grow = "";
