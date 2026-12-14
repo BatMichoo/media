@@ -221,18 +221,18 @@
       if (s.direct || nativeHls()) {
         video.src = s.url;
       } else if (window.Hls && window.Hls.isSupported()) {
-        // Buffer by size, not by time: hls.js's 30 s default is about
-        // 375 MB of a 4K remux, more than Chrome on Android lets a page hold,
-        // and playback stalls for good when it's full. hls.js buffers ahead
-        // max(maxBufferSize / bitrate, maxBufferLength) seconds, up to
-        // maxMaxBufferLength: about 8 s of a 4K remux, a minute of Full HD.
-        // Video already watched is dropped after 10 s instead of kept.
+        // hls.js buffers ahead max(maxBufferSize / bitrate, maxBufferLength)
+        // seconds, up to maxMaxBufferLength: at least 25 s, so a 10 s skip
+        // either way lands in video already loaded, and up to a minute of
+        // Full HD. Watched video is kept for 25 s, then dropped instead of
+        // kept for good (all of it would be gigabytes of a 4K remux); the
+        // browser drops it sooner if it needs the room.
         hls = new window.Hls({
           startPosition: start || -1,
           maxBufferSize: 100 * 1000 * 1000,
-          maxBufferLength: 5,
+          maxBufferLength: 25,
           maxMaxBufferLength: 60,
-          backBufferLength: 10
+          backBufferLength: 25
         });
         hls.on(window.Hls.Events.ERROR, function (_, data) { if (data.fatal) showError(); });
         watchHls(hls);
