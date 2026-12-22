@@ -26,7 +26,8 @@ type Catalog interface {
 
 // Player is how videos are played (Jellyfin).
 type Player interface {
-	Play(ctx context.Context, itemID string, caps jellyfin.Caps, audioIndex, subIndex *int, startSeconds float64) (jellyfin.Source, error)
+	Streams(ctx context.Context, itemID string) (subs, audio []jellyfin.Track, err error)
+	Play(ctx context.Context, itemID string, caps jellyfin.Caps, audioIndex, subIndex *int, startSeconds float64, directPlay bool) (jellyfin.Source, error)
 	Report(ctx context.Context, event, itemID, mediaSourceID, playSessionID string, positionSeconds float64) error
 	Transcode(ctx context.Context, itemID, mediaSourceID string) (jellyfin.Transcode, bool, error)
 }

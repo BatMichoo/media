@@ -213,29 +213,38 @@ func (h *web) play(c *gin.Context) {
 		return
 	}
 
-	src, err := h.d.Player.Play(ctx, id, jc, audio, sub, start)
-	if err == nil && (!audioGiven || !subGiven) {
+	// The item's tracks, from a plain read: they fill in what wasn't
+	// given from the person's languages, and say whether the audio is
+	// the file's default. Jellyfin is then asked to play once.
+	subs, auds, err := h.d.Player.Streams(ctx, id)
+	if err != nil {
+		log.Printf("play %s: %v", id, err)
+		c.JSON(http.StatusBadGateway, gin.H{"error": i18n.T(l, "player.error")})
+		return
+	}
+	burn := sub
+	if !audioGiven || !subGiven {
 		prefs, perr := h.d.Watching.Prefs(ctx, CurrentUser(c).ID)
 		if perr != nil {
 			log.Printf("prefs: %v", perr)
 		}
-		pSub, pAud := watching.PickTracks(prefs, src.Subtitles, src.Audio)
+		pSub, pAud := watching.PickTracks(prefs, subs, auds)
 		if !subGiven {
 			sub = pSub
+			// Text subtitles come as their own file; only picture ones
+			// are asked of Jellyfin, to burn in.
+			burn = nil
+			if isImage(sub, subs) {
+				burn = sub
+			}
 		}
 		if !audioGiven {
 			audio = pAud
 		}
-		// Ask again only when it changes what Jellyfin sends: another
-		// audio track, or picture subtitles to burn in.
-		if notDefault(audio, src.Audio) || isImage(sub, src.Subtitles) {
-			var burn *int
-			if isImage(sub, src.Subtitles) {
-				burn = sub
-			}
-			src, err = h.d.Player.Play(ctx, id, jc, audio, burn, start)
-		}
 	}
+	// The file as it is plays its default audio track in a browser, so
+	// another track can't come by direct play.
+	src, err := h.d.Player.Play(ctx, id, jc, audio, burn, start, !notDefault(audio, auds))
 	if err != nil {
 		log.Printf("play %s: %v", id, err)
 		c.JSON(http.StatusBadGateway, gin.H{"error": i18n.T(l, "player.error")})
@@ -330,8 +339,8 @@ func isImage(sub *int, tracks []jellyfin.Track) bool {
 	return false
 }
 
-// notDefault reports whether an audio choice differs from the default
-// track.
+// notDefault reports whether an audio choice is another track than the
+// file's default: the one marked default, else the first.
 func notDefault(audio *int, tracks []jellyfin.Track) bool {
 	if audio == nil || len(tracks) == 0 {
 		return false

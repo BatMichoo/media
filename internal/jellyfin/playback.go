@@ -117,13 +117,15 @@ func Profile(c Caps) map[string]any {
 
 // Play asks Jellyfin how to play an item in this browser, with the given
 // audio and subtitle tracks (nil = Jellyfin's default / none), from
-// startSeconds.
-func (c *Client) Play(ctx context.Context, itemID string, caps Caps, audioIndex, subIndex *int, startSeconds float64) (Source, error) {
+// startSeconds. Without directPlay the file itself is never sent: a
+// browser plays its default audio track whatever was asked, so another
+// track needs a stream of its own.
+func (c *Client) Play(ctx context.Context, itemID string, caps Caps, audioIndex, subIndex *int, startSeconds float64, directPlay bool) (Source, error) {
 	body := map[string]any{
 		"UserId":              c.uid(),
 		"StartTimeTicks":      int64(startSeconds * ticksPerSecond),
 		"MaxStreamingBitrate": MaxBitrate,
-		"EnableDirectPlay":    true,
+		"EnableDirectPlay":    directPlay,
 		"EnableDirectStream":  true,
 		"EnableTranscoding":   true,
 		"AutoOpenLiveStream":  true,
@@ -146,14 +148,7 @@ func (c *Client) Play(ctx context.Context, itemID string, caps Caps, audioIndex,
 			RunTimeTicks       int64
 			Container          string
 			Bitrate            int
-			MediaStreams       []struct {
-				Type, Codec, Language, DisplayTitle string
-				Index                               int
-				IsDefault, IsTextSubtitleStream     bool
-				Width, Height, BitRate              int
-				RealFrameRate, AverageFrameRate     float64
-				VideoRangeType                      string
-			}
+			MediaStreams       []mediaStream
 		}
 	}
 	if err := c.post(ctx, "/Items/"+url.PathEscape(itemID)+"/PlaybackInfo", nil, body, &out); err != nil {
@@ -180,26 +175,57 @@ func (c *Client) Play(ctx context.Context, itemID string, caps Caps, audioIndex,
 	default:
 		return Source{}, fmt.Errorf("jellyfin: %s can't be played here", itemID)
 	}
+	src.Subtitles, src.Audio = tracks(ms.MediaStreams)
 	for _, s := range ms.MediaStreams {
+		if s.Type != "Video" {
+			continue
+		}
+		fps := s.RealFrameRate
+		if fps == 0 {
+			fps = s.AverageFrameRate
+		}
+		src.Info.VideoCodec, src.Info.Width, src.Info.Height = s.Codec, s.Width, s.Height
+		src.Info.FPS, src.Info.VideoRange, src.Info.VideoBitrate = fps, s.VideoRangeType, s.BitRate
+		break
+	}
+	return src, nil
+}
+
+// mediaStream is one stream of an item as Jellyfin lists it.
+type mediaStream struct {
+	Type, Codec, Language, DisplayTitle string
+	Index                               int
+	IsDefault, IsTextSubtitleStream     bool
+	Width, Height, BitRate              int
+	RealFrameRate, AverageFrameRate     float64
+	VideoRangeType                      string
+}
+
+// tracks splits an item's streams into subtitle and audio tracks.
+func tracks(streams []mediaStream) (subs, audio []Track) {
+	for _, s := range streams {
 		t := Track{Index: s.Index, Label: s.DisplayTitle, Lang: s.Language, Default: s.IsDefault}
 		switch s.Type {
 		case "Subtitle":
 			t.Image = !s.IsTextSubtitleStream
-			src.Subtitles = append(src.Subtitles, t)
+			subs = append(subs, t)
 		case "Audio":
-			src.Audio = append(src.Audio, t)
-		case "Video":
-			if src.Info.VideoCodec == "" {
-				fps := s.RealFrameRate
-				if fps == 0 {
-					fps = s.AverageFrameRate
-				}
-				src.Info.VideoCodec, src.Info.Width, src.Info.Height = s.Codec, s.Width, s.Height
-				src.Info.FPS, src.Info.VideoRange, src.Info.VideoBitrate = fps, s.VideoRangeType, s.BitRate
-			}
+			audio = append(audio, t)
 		}
 	}
-	return src, nil
+	return subs, audio
+}
+
+// Streams lists an item's subtitle and audio tracks: a plain read, unlike
+// Play, which opens a play session.
+func (c *Client) Streams(ctx context.Context, itemID string) (subs, audio []Track, err error) {
+	var out struct{ MediaStreams []mediaStream }
+	q := url.Values{"userId": {c.uid()}, "Fields": {"MediaStreams"}}
+	if err := c.get(ctx, "/Items/"+url.PathEscape(itemID), q, &out); err != nil {
+		return nil, nil, err
+	}
+	subs, audio = tracks(out.MediaStreams)
+	return subs, audio, nil
 }
 
 // transcodeReasons reads TranscodeReasons from a transcoding URL

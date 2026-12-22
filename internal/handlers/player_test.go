@@ -129,10 +129,12 @@ func TestPlayUsesPrefs(t *testing.T) {
 	a.w.prefs = watching.Prefs{SubtitleLang: "eng", AudioLang: "bul"}
 	w, out := a.postJSON(t, "/play/"+vid, map[string]any{"caps": browserCaps, "start": 12.5})
 	require.Equal(t, 200, w.Code)
-	require.NotEmpty(t, a.play.calls)
-	last := a.play.calls[len(a.play.calls)-1]
+	require.Len(t, a.play.calls, 1, "tracks picked first: Jellyfin is asked to play once")
+	assert.Equal(t, 1, a.play.streams)
+	last := a.play.calls[0]
 	require.NotNil(t, last.aud)
-	assert.Equal(t, 2, *last.aud, "Bulgarian audio needs a new stream")
+	assert.Equal(t, 2, *last.aud)
+	assert.False(t, last.direct, "Bulgarian isn't the file's default audio: no direct play")
 	assert.Nil(t, last.sub, "text subtitles come as their own file")
 	assert.Equal(t, 12.5, last.start)
 	assert.Equal(t, jellyfin.Caps{Containers: []string{"mp4"}, VideoCodecs: []string{"h264"}, AudioCodecs: []string{"aac"}, HDR: true}, last.caps)
@@ -153,7 +155,8 @@ func TestPlayImagePrefBurnsIn(t *testing.T) {
 	a.play.src = source()
 	a.w.prefs = watching.Prefs{SubtitleLang: "bul"}
 	_, out := a.postJSON(t, "/play/"+vid, map[string]any{"caps": browserCaps})
-	last := a.play.calls[len(a.play.calls)-1]
+	require.Len(t, a.play.calls, 1)
+	last := a.play.calls[0]
 	require.NotNil(t, last.sub)
 	assert.Equal(t, 4, *last.sub)
 	assert.Equal(t, 4.0, out["sub"])
@@ -165,11 +168,41 @@ func TestPlayExplicitTrack(t *testing.T) {
 	a.w.prefs = watching.Prefs{SubtitleLang: "eng", AudioLang: "bul"}
 	_, out := a.postJSON(t, "/play/"+vid, map[string]any{"caps": browserCaps, "sub": 4, "audio": nil, "start": 30})
 	require.Len(t, a.play.calls, 1, "explicit choices: one request")
+	assert.True(t, a.play.calls[0].direct, "default audio: direct play allowed")
 	c := a.play.calls[0]
 	require.NotNil(t, c.sub)
 	assert.Equal(t, 4, *c.sub)
 	assert.Nil(t, c.aud)
 	assert.Equal(t, 4.0, out["sub"])
+}
+
+// A browser playing the file itself plays its default audio track, so a
+// chosen other track must not come by direct play.
+func TestPlayAudioChoiceDirectPlay(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		audio  any
+		direct bool
+	}{
+		{"default track", 1, true},
+		{"other track", 2, false},
+		{"Jellyfin's default", nil, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := newApp(t)
+			a.play.src = source()
+			w, out := a.postJSON(t, "/play/"+vid, map[string]any{"caps": browserCaps, "audio": tc.audio, "sub": nil})
+			require.Equal(t, 200, w.Code)
+			require.Len(t, a.play.calls, 1)
+			assert.Equal(t, tc.direct, a.play.calls[0].direct)
+			assert.Equal(t, tc.audio, func() any {
+				if out["audio"] == nil {
+					return nil
+				}
+				return int(out["audio"].(float64))
+			}())
+		})
+	}
 }
 
 func TestPlayResponseNoToken(t *testing.T) {

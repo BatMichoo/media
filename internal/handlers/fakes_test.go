@@ -332,6 +332,7 @@ type fakePlayer struct {
 	src     jellyfin.Source
 	err     error
 	calls   []playCall
+	streams int // Streams calls
 	reports []string
 	tc      *jellyfin.Transcode // nil: nothing being converted
 	tcErr   error
@@ -343,10 +344,16 @@ type playCall struct {
 	caps     jellyfin.Caps
 	aud, sub *int
 	start    float64
+	direct   bool // direct play allowed
 }
 
-func (p *fakePlayer) Play(_ context.Context, item string, caps jellyfin.Caps, aud, sub *int, start float64) (jellyfin.Source, error) {
-	p.calls = append(p.calls, playCall{item, caps, aud, sub, start})
+func (p *fakePlayer) Streams(_ context.Context, item string) ([]jellyfin.Track, []jellyfin.Track, error) {
+	p.streams++
+	return p.src.Subtitles, p.src.Audio, p.err
+}
+
+func (p *fakePlayer) Play(_ context.Context, item string, caps jellyfin.Caps, aud, sub *int, start float64, direct bool) (jellyfin.Source, error) {
+	p.calls = append(p.calls, playCall{item, caps, aud, sub, start, direct})
 	return p.src, p.err
 }
 

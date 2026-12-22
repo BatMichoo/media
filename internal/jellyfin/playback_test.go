@@ -32,7 +32,7 @@ var caps = Caps{Containers: []string{"mp4", "webm"}, VideoCodecs: []string{"h264
 func TestPlayDirect(t *testing.T) {
 	f, c := loggedIn(t)
 	f.json("POST /Items/m1/PlaybackInfo", playbackInfo(true, ""))
-	src, err := c.Play(context.Background(), "m1", caps, nil, nil, 0)
+	src, err := c.Play(context.Background(), "m1", caps, nil, nil, 0, true)
 	require.NoError(t, err)
 	assert.True(t, src.Direct)
 	assert.Contains(t, src.URL, "/Videos/m1/stream?")
@@ -48,7 +48,7 @@ func TestPlayTranscodeStripsToken(t *testing.T) {
 	f, c := loggedIn(t)
 	f.json("POST /Items/m1/PlaybackInfo", playbackInfo(false,
 		"/videos/m1/master.m3u8?DeviceId=dev1&MediaSourceId=ms1&api_key=SECRET&PlaySessionId=ps1&ApiKey=SECRET"))
-	src, err := c.Play(context.Background(), "m1", caps, nil, nil, 0)
+	src, err := c.Play(context.Background(), "m1", caps, nil, nil, 0, true)
 	require.NoError(t, err)
 	assert.False(t, src.Direct)
 	assert.NotContains(t, src.URL, "SECRET")
@@ -60,7 +60,7 @@ func TestPlayRequest(t *testing.T) {
 	f, c := loggedIn(t)
 	f.json("POST /Items/m1/PlaybackInfo", playbackInfo(true, ""))
 	a, s := 2, 4
-	_, err := c.Play(context.Background(), "m1", caps, &a, &s, 12.5)
+	_, err := c.Play(context.Background(), "m1", caps, &a, &s, 12.5, true)
 	require.NoError(t, err)
 	b := f.find("POST /Items/m1/PlaybackInfo").Body
 	assert.Equal(t, "u1", b["UserId"])
@@ -68,12 +68,24 @@ func TestPlayRequest(t *testing.T) {
 	assert.Equal(t, float64(2), b["AudioStreamIndex"])
 	assert.Equal(t, float64(4), b["SubtitleStreamIndex"])
 	assert.NotNil(t, b["DeviceProfile"])
+	assert.Equal(t, true, b["EnableDirectPlay"])
+}
+
+func TestPlayNoDirectPlay(t *testing.T) {
+	f, c := loggedIn(t)
+	f.json("POST /Items/m1/PlaybackInfo", playbackInfo(false, "/videos/m1/master.m3u8"))
+	a := 2
+	_, err := c.Play(context.Background(), "m1", caps, &a, nil, 0, false)
+	require.NoError(t, err)
+	b := f.find("POST /Items/m1/PlaybackInfo").Body
+	assert.Equal(t, false, b["EnableDirectPlay"])
+	assert.Equal(t, true, b["EnableDirectStream"], "a new container, not a new encoding, where it can")
 }
 
 func TestPlayTracks(t *testing.T) {
 	f, c := loggedIn(t)
 	f.json("POST /Items/m1/PlaybackInfo", playbackInfo(true, ""))
-	src, err := c.Play(context.Background(), "m1", caps, nil, nil, 0)
+	src, err := c.Play(context.Background(), "m1", caps, nil, nil, 0, true)
 	require.NoError(t, err)
 	assert.Equal(t, []Track{
 		{Index: 3, Label: "English", Lang: "eng", Image: false},
@@ -83,6 +95,22 @@ func TestPlayTracks(t *testing.T) {
 		{Index: 1, Label: "English AAC", Lang: "eng", Default: true},
 		{Index: 2, Label: "Bulgarian AC3", Lang: "bul"},
 	}, src.Audio)
+}
+
+func TestStreams(t *testing.T) {
+	f, c := loggedIn(t)
+	f.json("GET /Items/m1", map[string]any{"MediaStreams": playbackInfo(true, "")["MediaSources"].([]any)[0].(map[string]any)["MediaStreams"]})
+	subs, audio, err := c.Streams(context.Background(), "m1")
+	require.NoError(t, err)
+	assert.Equal(t, []Track{
+		{Index: 3, Label: "English", Lang: "eng", Image: false},
+		{Index: 4, Label: "Bulgarian PGS", Lang: "bul", Image: true},
+	}, subs)
+	assert.Equal(t, []Track{
+		{Index: 1, Label: "English AAC", Lang: "eng", Default: true},
+		{Index: 2, Label: "Bulgarian AC3", Lang: "bul"},
+	}, audio)
+	assert.Nil(t, f.find("POST /Items/m1/PlaybackInfo"), "a plain read, no play session")
 }
 
 func TestProfileFromCaps(t *testing.T) {
@@ -158,7 +186,7 @@ func TestProfileCapsBitrate(t *testing.T) {
 	assert.Equal(t, MaxBitrate, Profile(caps)["MaxStreamingBitrate"])
 	f, c := loggedIn(t)
 	f.json("POST /Items/m1/PlaybackInfo", playbackInfo(true, ""))
-	_, err := c.Play(context.Background(), "m1", caps, nil, nil, 0)
+	_, err := c.Play(context.Background(), "m1", caps, nil, nil, 0, true)
 	require.NoError(t, err)
 	assert.EqualValues(t, MaxBitrate, f.find("POST /Items/m1/PlaybackInfo").Body["MaxStreamingBitrate"])
 }
