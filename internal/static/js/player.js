@@ -167,7 +167,16 @@
       if (use) use.setAttribute("href", "#i-" + name);
     }
 
+    // While a stream is being set up the video is at 0, not where it will
+    // start: position() gives the place the person is at either way, for
+    // a new stream's start and for saving progress.
+    var pendingStart = null; // where the stream being set up starts; null once it's there
+    function position() {
+      return pendingStart !== null ? pendingStart : (video.currentTime || 0);
+    }
+
     function showError() {
+      pendingStart = null;
       busy(false);
       root.classList.remove("loading");
       errorBox.textContent = L.error;
@@ -175,9 +184,14 @@
     }
 
     // load asks /play for the current part. opts may hold audio and sub
-    // (null = none); without them the person's languages decide.
+    // (null = none); without them the person's languages decide. Only the
+    // latest load counts: two quick choices can answer out of order, and
+    // the older answer's session is ended, not played.
+    var loadSeq = 0;
     function load(opts) {
+      var seq = ++loadSeq;
       var body = { caps: caps, start: opts.start || 0 };
+      pendingStart = body.start;
       if ("audio" in opts) body.audio = opts.audio;
       if ("sub" in opts) body.sub = opts.sub;
       busy(true);
@@ -192,6 +206,10 @@
         if (!r.ok) throw new Error("play " + r.status);
         return r.json();
       }).then(function (s) {
+        if (seq !== loadSeq) {
+          save("stop", s); // a newer choice took over
+          return;
+        }
         session = s;
         if (dead) {
           save("stop"); // the page went while this stream was being set up
@@ -200,15 +218,21 @@
         errorBox.hidden = true;
         attach(s, body.start);
         fillTracks(s);
-      }).catch(showError);
+      }).catch(function () {
+        if (seq === loadSeq) showError();
+      });
     }
 
+    var pendingSeek = null; // the loadedmetadata listener of the stream being set up
     function attach(s, start) {
       if (dead) return;
       if (hls) { hls.destroy(); hls = null; }
+      if (pendingSeek) video.removeEventListener("loadedmetadata", pendingSeek);
       Array.prototype.slice.call(video.querySelectorAll("track")).forEach(function (t) { t.remove(); });
-      var seekTo = function () {
+      var seekTo = pendingSeek = function () {
+        pendingSeek = null;
         if (start > 0 && Math.abs(video.currentTime - start) > 1) video.currentTime = start;
+        pendingStart = null; // currentTime reads the new place from here on
         // A refused autoplay (iOS) leaves the video paused: stop the spinner
         // so the play button shows.
         video.play().catch(function (err) {
@@ -351,7 +375,7 @@
       var wasImage = session.sub !== null && (track(session.subtitles, session.sub) || {}).image;
       if ((t && t.image) || wasImage) {
         // Picture subtitles are burned in: a new stream from here.
-        load({ audio: session.audio, sub: index, start: video.currentTime });
+        load({ audio: session.audio, sub: index, start: position() });
       } else {
         session.sub = index;
         showSubtitle(index);
@@ -363,7 +387,7 @@
       var t = track(session.audioTracks, index);
       if (t) savePrefs("audio_lang", t.lang);
       var sub = session.sub !== null && (track(session.subtitles, session.sub) || {}).image ? session.sub : null;
-      load({ audio: index, sub: sub, start: video.currentTime });
+      load({ audio: index, sub: sub, start: position() });
     }
 
     function menuOpen() { return !menu.hidden; }
@@ -414,20 +438,22 @@
       settingsBtn.focus();
     });
 
-    // save reports the place; event "stop" ends the Jellyfin session.
-    function save(event) {
-      if (!session) return;
+    // save reports the place; event "stop" ends the Jellyfin session: the
+    // current one, or s.
+    function save(event, s) {
+      s = s || session;
+      if (!s) return;
       var f = new FormData();
       f.append("item", item);
       f.append("partItem", parts[part].id);
       f.append("series", series);
       f.append("part", String(part));
-      f.append("position", String(Math.floor(video.currentTime || 0)));
+      f.append("position", String(Math.floor(position())));
       f.append("durations", parts.map(function (p, i) {
         return i === part && duration() ? duration() : p.duration || 0;
       }).join(","));
-      f.append("playSessionId", session.playSessionId);
-      f.append("mediaSourceId", session.mediaSourceId);
+      f.append("playSessionId", s.playSessionId);
+      f.append("mediaSourceId", s.mediaSourceId);
       f.append("event", event);
       if (event === "stop" && navigator.sendBeacon) {
         navigator.sendBeacon("/progress", f);
