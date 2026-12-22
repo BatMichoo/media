@@ -135,6 +135,7 @@ func TestPlayUsesPrefs(t *testing.T) {
 	require.NotNil(t, last.aud)
 	assert.Equal(t, 2, *last.aud)
 	assert.False(t, last.direct, "Bulgarian isn't the file's default audio: no direct play")
+	assert.Equal(t, "ms1", last.source)
 	assert.Nil(t, last.sub, "text subtitles come as their own file")
 	assert.Equal(t, 12.5, last.start)
 	assert.Equal(t, jellyfin.Caps{Containers: []string{"mp4"}, VideoCodecs: []string{"h264"}, AudioCodecs: []string{"aac"}, HDR: true}, last.caps)
@@ -195,6 +196,7 @@ func TestPlayAudioChoiceDirectPlay(t *testing.T) {
 			require.Equal(t, 200, w.Code)
 			require.Len(t, a.play.calls, 1)
 			assert.Equal(t, tc.direct, a.play.calls[0].direct)
+			assert.Equal(t, "ms1", a.play.calls[0].source, "the track indexes count only with the source")
 			assert.Equal(t, tc.audio, func() any {
 				if out["audio"] == nil {
 					return nil

@@ -17,7 +17,7 @@ func TestPlaySourceInfo(t *testing.T) {
 	ms["MediaStreams"].([]any)[0] = map[string]any{"Type": "Video", "Index": 0, "Codec": "hevc", "Width": 3840, "Height": 2160,
 		"BitRate": 68_000_000, "RealFrameRate": 23.976, "VideoRangeType": "DOVIWithHDR10"}
 	f.json("POST /Items/m1/PlaybackInfo", info)
-	src, err := c.Play(context.Background(), "m1", caps, nil, nil, 0, true)
+	src, err := c.Play(context.Background(), "m1", caps, PlayOptions{DirectPlay: true})
 	require.NoError(t, err)
 	assert.Equal(t, SourceInfo{Container: "mkv", Bitrate: 72_000_000, VideoCodec: "hevc", Width: 3840, Height: 2160,
 		FPS: 23.976, VideoRange: "DOVIWithHDR10", VideoBitrate: 68_000_000,

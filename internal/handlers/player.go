@@ -216,12 +216,13 @@ func (h *web) play(c *gin.Context) {
 	// The item's tracks, from a plain read: they fill in what wasn't
 	// given from the person's languages, and say whether the audio is
 	// the file's default. Jellyfin is then asked to play once.
-	subs, auds, err := h.d.Player.Streams(ctx, id)
+	tr, err := h.d.Player.Streams(ctx, id)
 	if err != nil {
 		log.Printf("play %s: %v", id, err)
 		c.JSON(http.StatusBadGateway, gin.H{"error": i18n.T(l, "player.error")})
 		return
 	}
+	subs, auds := tr.Subtitles, tr.Audio
 	burn := sub
 	if !audioGiven || !subGiven {
 		prefs, perr := h.d.Watching.Prefs(ctx, CurrentUser(c).ID)
@@ -244,7 +245,10 @@ func (h *web) play(c *gin.Context) {
 	}
 	// The file as it is plays its default audio track in a browser, so
 	// another track can't come by direct play.
-	src, err := h.d.Player.Play(ctx, id, jc, audio, burn, start, !notDefault(audio, auds))
+	src, err := h.d.Player.Play(ctx, id, jc, jellyfin.PlayOptions{
+		MediaSourceID: tr.MediaSourceID, Audio: audio, Sub: burn, Start: start,
+		DirectPlay: !notDefault(audio, auds),
+	})
 	if err != nil {
 		log.Printf("play %s: %v", id, err)
 		c.JSON(http.StatusBadGateway, gin.H{"error": i18n.T(l, "player.error")})

@@ -115,27 +115,39 @@ func Profile(c Caps) map[string]any {
 	}
 }
 
-// Play asks Jellyfin how to play an item in this browser, with the given
-// audio and subtitle tracks (nil = Jellyfin's default / none), from
-// startSeconds. Without directPlay the file itself is never sent: a
+// PlayOptions is what to play: the media source and tracks (nil audio =
+// the file's default, nil subtitle = none) and where to start. Jellyfin
+// takes the track indexes only together with MediaSourceID; without it
+// they are ignored. Without DirectPlay the file itself is never sent: a
 // browser plays its default audio track whatever was asked, so another
 // track needs a stream of its own.
-func (c *Client) Play(ctx context.Context, itemID string, caps Caps, audioIndex, subIndex *int, startSeconds float64, directPlay bool) (Source, error) {
+type PlayOptions struct {
+	MediaSourceID string
+	Audio, Sub    *int
+	Start         float64
+	DirectPlay    bool
+}
+
+// Play asks Jellyfin how to play an item in this browser.
+func (c *Client) Play(ctx context.Context, itemID string, caps Caps, o PlayOptions) (Source, error) {
 	body := map[string]any{
 		"UserId":              c.uid(),
-		"StartTimeTicks":      int64(startSeconds * ticksPerSecond),
+		"StartTimeTicks":      int64(o.Start * ticksPerSecond),
 		"MaxStreamingBitrate": MaxBitrate,
-		"EnableDirectPlay":    directPlay,
+		"EnableDirectPlay":    o.DirectPlay,
 		"EnableDirectStream":  true,
 		"EnableTranscoding":   true,
 		"AutoOpenLiveStream":  true,
 		"DeviceProfile":       Profile(caps),
 	}
-	if audioIndex != nil {
-		body["AudioStreamIndex"] = *audioIndex
+	if o.MediaSourceID != "" {
+		body["MediaSourceId"] = o.MediaSourceID
 	}
-	if subIndex != nil {
-		body["SubtitleStreamIndex"] = *subIndex
+	if o.Audio != nil {
+		body["AudioStreamIndex"] = *o.Audio
+	}
+	if o.Sub != nil {
+		body["SubtitleStreamIndex"] = *o.Sub
 	} else {
 		body["SubtitleStreamIndex"] = -1
 	}
@@ -216,16 +228,33 @@ func tracks(streams []mediaStream) (subs, audio []Track) {
 	return subs, audio
 }
 
-// Streams lists an item's subtitle and audio tracks: a plain read, unlike
+// Tracks is an item's media source (its first, the one Jellyfin plays)
+// and that source's subtitle and audio tracks.
+type Tracks struct {
+	MediaSourceID    string
+	Subtitles, Audio []Track
+}
+
+// Streams reads an item's media source and tracks: a plain read, unlike
 // Play, which opens a play session.
-func (c *Client) Streams(ctx context.Context, itemID string) (subs, audio []Track, err error) {
-	var out struct{ MediaStreams []mediaStream }
-	q := url.Values{"userId": {c.uid()}, "Fields": {"MediaStreams"}}
-	if err := c.get(ctx, "/Items/"+url.PathEscape(itemID), q, &out); err != nil {
-		return nil, nil, err
+func (c *Client) Streams(ctx context.Context, itemID string) (Tracks, error) {
+	var out struct {
+		MediaSources []struct {
+			Id           string
+			MediaStreams []mediaStream
+		}
 	}
-	subs, audio = tracks(out.MediaStreams)
-	return subs, audio, nil
+	q := url.Values{"userId": {c.uid()}, "Fields": {"MediaSources"}}
+	if err := c.get(ctx, "/Items/"+url.PathEscape(itemID), q, &out); err != nil {
+		return Tracks{}, err
+	}
+	if len(out.MediaSources) == 0 {
+		return Tracks{}, fmt.Errorf("jellyfin: no way to play %s", itemID)
+	}
+	ms := out.MediaSources[0]
+	t := Tracks{MediaSourceID: ms.Id}
+	t.Subtitles, t.Audio = tracks(ms.MediaStreams)
+	return t, nil
 }
 
 // transcodeReasons reads TranscodeReasons from a transcoding URL

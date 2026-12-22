@@ -345,15 +345,16 @@ type playCall struct {
 	aud, sub *int
 	start    float64
 	direct   bool // direct play allowed
+	source   string
 }
 
-func (p *fakePlayer) Streams(_ context.Context, item string) ([]jellyfin.Track, []jellyfin.Track, error) {
+func (p *fakePlayer) Streams(_ context.Context, item string) (jellyfin.Tracks, error) {
 	p.streams++
-	return p.src.Subtitles, p.src.Audio, p.err
+	return jellyfin.Tracks{MediaSourceID: p.src.MediaSourceID, Subtitles: p.src.Subtitles, Audio: p.src.Audio}, p.err
 }
 
-func (p *fakePlayer) Play(_ context.Context, item string, caps jellyfin.Caps, aud, sub *int, start float64, direct bool) (jellyfin.Source, error) {
-	p.calls = append(p.calls, playCall{item, caps, aud, sub, start, direct})
+func (p *fakePlayer) Play(_ context.Context, item string, caps jellyfin.Caps, o jellyfin.PlayOptions) (jellyfin.Source, error) {
+	p.calls = append(p.calls, playCall{item, caps, o.Audio, o.Sub, o.Start, o.DirectPlay, o.MediaSourceID})
 	return p.src, p.err
 }
 
