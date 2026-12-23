@@ -155,5 +155,12 @@
   "player.adding": "Adding…",
   "player.back": "Back",
   "player.sub_pending": "Added. It shows in the subtitle list in a minute.",
-  "player.find_online": "Find subtitles online…"
+  "player.find_online": "Find subtitles online…",
+  "delete.movie": "Delete movie",
+  "delete.show": "Delete show",
+  "delete.mine": "Delete the seasons you downloaded",
+  "delete.message_movie": "Delete %s? Its files are deleted from the server for everyone and its download stops. This can't be undone.",
+  "delete.message_show": "Delete %s? Its files are deleted from the server for everyone and its downloads stop. This can't be undone.",
+  "delete.message_mine": "Delete the seasons of %s you downloaded? Their files are deleted from the server for everyone; seasons others downloaded stay. This can't be undone.",
+  "delete.confirm": "Delete"
 }

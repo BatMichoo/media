@@ -115,6 +115,9 @@ type fakeDownloads struct {
 	added     []downloads.AddInput
 	addErr    error
 	removed   []removeCall
+	owners    map[string][2]int // folder: mine, others
+	ownersErr error
+	deleted   []string // folders DeleteOwn was asked of
 	edited    []string
 	editErr   error
 	addedUser model.User
@@ -205,6 +208,15 @@ func (f *fakeDownloads) Get(_ context.Context, hash string) (downloads.Download,
 func (f *fakeDownloads) Remove(_ context.Context, hash string, del bool) error {
 	f.removed = append(f.removed, removeCall{hash, del})
 	return nil
+}
+func (f *fakeDownloads) Owners(_ context.Context, folder string, _ model.User) (int, int, error) {
+	o := f.owners[folder]
+	return o[0], o[1], f.ownersErr
+}
+func (f *fakeDownloads) DeleteOwn(_ context.Context, folder string, _ model.User) (int, int, error) {
+	f.deleted = append(f.deleted, folder)
+	o := f.owners[folder]
+	return o[0], o[1], nil
 }
 func (f *fakeDownloads) Edit(_ context.Context, hash string, kind model.Kind, title string, year int) error {
 	if f.editErr != nil {

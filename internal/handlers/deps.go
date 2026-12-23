@@ -38,6 +38,8 @@ type Downloads interface {
 	List(ctx context.Context) ([]downloads.Download, error)
 	Get(ctx context.Context, hash string) (downloads.Download, error)
 	Remove(ctx context.Context, hash string, deleteFiles bool) error
+	Owners(ctx context.Context, folder string, user model.User) (mine, others int, err error)
+	DeleteOwn(ctx context.Context, folder string, user model.User) (removed, others int, err error)
 	Edit(ctx context.Context, hash string, kind model.Kind, title string, year int) error
 	Pause(ctx context.Context, hash string) error
 	Resume(ctx context.Context, hash string) error

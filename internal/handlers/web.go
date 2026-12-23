@@ -82,6 +82,8 @@ func NewWebRouter(d Deps) (*gin.Engine, error) {
 	g.POST("/subtitles/:id", h.postSubtitles)
 	g.GET("/subtitles/:id/search", h.searchSubtitles)
 	g.POST("/subtitles/:id/use", h.useSubtitle)
+	g.GET("/library/:id/delete", h.getDelete)
+	g.POST("/library/:id/delete", h.postDelete)
 	h.registerPlayer(g)
 	return r, nil
 }

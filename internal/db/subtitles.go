@@ -63,3 +63,23 @@ func (d *DB) DeleteLink(ctx context.Context, hash, path string) error {
 	_, err := d.q(ctx).ExecContext(ctx, `DELETE FROM download_links WHERE hash = $1 AND path = $2`, hash, path)
 	return err
 }
+
+// LinkHashes are the downloads that made links inside folder (relative to
+// DATA_DIR, without a trailing slash), in hash order.
+func (d *DB) LinkHashes(ctx context.Context, folder string) ([]string, error) {
+	rows, err := d.q(ctx).QueryContext(ctx, `SELECT DISTINCT hash FROM download_links
+		WHERE left(path, length($1) + 1) = $1 || '/' ORDER BY hash`, folder)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var hs []string
+	for rows.Next() {
+		var h string
+		if err := rows.Scan(&h); err != nil {
+			return nil, err
+		}
+		hs = append(hs, h)
+	}
+	return hs, rows.Err()
+}

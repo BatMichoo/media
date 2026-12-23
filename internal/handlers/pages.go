@@ -195,6 +195,7 @@ type movieView struct {
 	Parts       int    // video files the movie is split into (1 = one)
 	SubsAdded   bool   // a subtitle upload just worked
 	SubsError   string // why a subtitle upload didn't, "" = it didn't fail
+	Delete      string // what the delete button says (see deleteKind), "" = none
 }
 
 func (h *web) movie(c *gin.Context) {
@@ -208,7 +209,7 @@ func (h *web) movie(c *gin.Context) {
 		h.unavailable(c, err)
 		return
 	}
-	v := movieView{Lang: lang(c), Item: it, Title: it.DisplayTitle(), Parts: 1}
+	v := movieView{Lang: lang(c), Item: it, Title: it.DisplayTitle(), Parts: 1, Delete: h.deleteKind(c, it)}
 	v.SubsAdded, v.SubsError = subsNotice(c, v.Lang)
 	if it.PartCount > 1 {
 		if parts, err := h.d.Catalog.Parts(ctx, it.ID); err == nil && len(parts) > 1 {
@@ -277,6 +278,7 @@ type showView struct {
 	Continue  string // the episode to play next, "" = none
 	SubsAdded bool   // a subtitle upload just worked
 	SubsError string // why a subtitle upload didn't, "" = it didn't fail
+	Delete    string // what the delete button says (see deleteKind), "" = none
 }
 
 func (h *web) show(c *gin.Context) {
@@ -313,7 +315,7 @@ func (h *web) show(c *gin.Context) {
 	for _, s := range seasons {
 		names[s.Index] = s.Name
 	}
-	v := showView{Lang: l, Item: it, Title: it.DisplayTitle()}
+	v := showView{Lang: l, Item: it, Title: it.DisplayTitle(), Delete: h.deleteKind(c, it)}
 	v.SubsAdded, v.SubsError = subsNotice(c, l)
 	v.Image, v.Backdrop, v.Hue = detailImages(it, v.Title)
 	for _, e := range eps {

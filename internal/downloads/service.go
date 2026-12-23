@@ -67,6 +67,7 @@ type LinkStore interface {
 	DeleteLinks(ctx context.Context, hash string) error
 	DeleteLink(ctx context.Context, hash, path string) error
 	LinkOwner(ctx context.Context, path string) (string, error)
+	LinkHashes(ctx context.Context, folder string) ([]string, error)
 }
 
 // SubtitleStore is the subtitles uploaded for downloads.
@@ -471,4 +472,59 @@ func (s *Service) Edit(ctx context.Context, hash string, kind model.Kind, title 
 	}
 	t, ok := live[hash]
 	return s.check(ctx, r, t, ok)
+}
+
+// Owners counts the downloads whose files are in a library folder (a
+// movie's or a show's, relative to the data folder): those user added and
+// those someone else did.
+func (s *Service) Owners(ctx context.Context, folder string, user model.User) (mine, others int, err error) {
+	rows, err := s.inFolder(ctx, folder)
+	for _, r := range rows {
+		if r.AddedBy == user.ID {
+			mine++
+		} else {
+			others++
+		}
+	}
+	return mine, others, err
+}
+
+// DeleteOwn removes, files and all, the downloads in a library folder that
+// user added; others' stay. removed is how many went, others how many
+// stay.
+func (s *Service) DeleteOwn(ctx context.Context, folder string, user model.User) (removed, others int, err error) {
+	rows, err := s.inFolder(ctx, folder)
+	if err != nil {
+		return 0, 0, err
+	}
+	for _, r := range rows {
+		if r.AddedBy != user.ID {
+			others++
+			continue
+		}
+		if err := s.Remove(ctx, r.Hash, true); err != nil && !errors.Is(err, ErrNotFound) {
+			return removed, others, err
+		}
+		removed++
+	}
+	return removed, others, nil
+}
+
+func (s *Service) inFolder(ctx context.Context, folder string) ([]db.Download, error) {
+	hashes, err := s.store.LinkHashes(ctx, strings.TrimSuffix(folder, "/"))
+	if err != nil {
+		return nil, err
+	}
+	var rows []db.Download
+	for _, h := range hashes {
+		r, err := s.store.GetDownload(ctx, h)
+		if errors.Is(err, db.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, r)
+	}
+	return rows, nil
 }

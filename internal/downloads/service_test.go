@@ -1540,3 +1540,43 @@ func TestSeedRefused(t *testing.T) {
 	assert.ErrorIs(t, e.s.Seed(ctx, "h2", 24*time.Hour), ErrInvalid)
 	assert.Empty(t, e.t.started)
 }
+
+var bob = model.User{ID: "6f1c2d3e-0000-4000-8000-000000000002", Name: "Bob"}
+
+// A show of two downloads, one each: deleting it takes only one's own
+// season; the other's stays, and a similarly named show is no part of it.
+func TestDeleteOwn(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	add := func(h string, u model.User, title, file string) {
+		e.t.nextHash = h
+		_, _, err := e.s.Add(ctx, u, AddInput{Magnet: "magnet:?x" + h, Kind: "series", Title: title})
+		require.NoError(t, err)
+		e.finish(t, h, e.file(t, h, file))
+		require.NoError(t, e.s.Poll(ctx))
+	}
+	add("s1", alice, "Severance", "S1/Severance.S01E01.mkv")
+	add("s2", bob, "Severance", "S2/Severance.S02E01.mkv")
+	add("s3", alice, "Severance II", "X/Severance.II.S01E01.mkv")
+
+	mine, others, err := e.s.Owners(ctx, "library/Shows/Severance", alice)
+	require.NoError(t, err)
+	assert.Equal(t, [2]int{1, 1}, [2]int{mine, others})
+	mine, others, err = e.s.Owners(ctx, "library/Shows/Nothing", alice)
+	require.NoError(t, err)
+	assert.Equal(t, [2]int{0, 0}, [2]int{mine, others})
+
+	removed, others, err := e.s.DeleteOwn(ctx, "library/Shows/Severance/", alice)
+	require.NoError(t, err)
+	assert.Equal(t, [2]int{1, 1}, [2]int{removed, others})
+	assert.Equal(t, map[string]bool{"s1": true}, e.t.removed)
+	assert.False(t, e.exists("library/Shows/Severance/S1/Severance.S01E01.mkv"))
+	assert.True(t, e.exists("library/Shows/Severance/S2/Severance.S02E01.mkv"), "Bob's season stays")
+	assert.True(t, e.exists("library/Shows/Severance II/X/Severance.II.S01E01.mkv"), "another show")
+
+	// Bob's own is his to delete, not Alice's.
+	removed, _, err = e.s.DeleteOwn(ctx, "library/Shows/Severance", alice)
+	require.NoError(t, err)
+	assert.Equal(t, 0, removed)
+	assert.True(t, e.exists("library/Shows/Severance/S2/Severance.S02E01.mkv"))
+}
