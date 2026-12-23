@@ -225,7 +225,6 @@ func (h *web) play(c *gin.Context) {
 		return
 	}
 	subs, auds := tr.Subtitles, tr.Audio
-	burn := sub
 	if !audioGiven || !subGiven {
 		prefs, perr := h.d.Watching.Prefs(ctx, CurrentUser(c).ID)
 		if perr != nil {
@@ -234,16 +233,16 @@ func (h *web) play(c *gin.Context) {
 		pSub, pAud := watching.PickTracks(prefs, subs, auds)
 		if !subGiven {
 			sub = pSub
-			// Text subtitles come as their own file; only picture ones
-			// are asked of Jellyfin, to burn in.
-			burn = nil
-			if isImage(sub, subs) {
-				burn = sub
-			}
 		}
 		if !audioGiven {
 			audio = pAud
 		}
+	}
+	// Text subtitles come as their own file, chosen or not; only picture
+	// ones are asked of Jellyfin, to burn in.
+	var burn *int
+	if isImage(sub, subs) {
+		burn = sub
 	}
 	// The file as it is plays its default audio track in a browser, so
 	// another track can't come by direct play.

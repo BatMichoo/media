@@ -192,6 +192,19 @@ func TestPlayExplicitTrack(t *testing.T) {
 	assert.Equal(t, 4.0, out["sub"])
 }
 
+// A chosen text subtitle (one just found online, say) comes as its own
+// file like any other: burning it in would make Jellyfin convert the
+// whole video for nothing.
+func TestPlayExplicitTextSubNotBurned(t *testing.T) {
+	a := newApp(t)
+	a.play.src = source()
+	_, out := a.postJSON(t, "/play/"+vid, map[string]any{"caps": browserCaps, "sub": 3, "audio": nil})
+	require.Len(t, a.play.calls, 1)
+	assert.Nil(t, a.play.calls[0].sub, "text subtitle not burned in")
+	assert.True(t, a.play.calls[0].direct)
+	assert.Equal(t, 3.0, out["sub"])
+}
+
 // A browser playing the file itself plays its default audio track, so a
 // chosen other track must not come by direct play.
 func TestPlayAudioChoiceDirectPlay(t *testing.T) {
