@@ -35,6 +35,7 @@
         <li role="none"><button type="button" role="menuitem" aria-haspopup="true" data-open="subtitles"><span class="player-row-label">{{ t .Lang "player.subtitles" }}</span><span class="player-row-value" data-value="subtitles"></span></button></li>
         <li role="none" data-row="audio" hidden><button type="button" role="menuitem" aria-haspopup="true" data-open="audio"><span class="player-row-label">{{ t .Lang "player.audio" }}</span><span class="player-row-value" data-value="audio"></span></button></li>
         <li role="none" data-row="size" hidden><button type="button" role="menuitem" aria-haspopup="true" data-open="size"><span class="player-row-label">{{ t .Lang "player.subSize" }}</span><span class="player-row-value" data-value="size">{{ .SubSize }}%</span></button></li>
+        <li role="none" data-row="timing" hidden><button type="button" role="menuitem" aria-haspopup="true" data-open="timing"><span class="player-row-label">{{ t .Lang "player.sub_timing" }}</span><span class="player-row-value" data-value="timing">0.0 s</span></button></li>
         <li role="none"><button type="button" role="menuitem" data-action="start-over">{{ t .Lang "player.start_over" }}</button></li>
         <li role="none"><button type="button" role="menuitem" data-action="stats">{{ t .Lang "player.stats" }}</button></li>
       </ul>
@@ -52,6 +53,13 @@
       <button type="button" role="menuitem" class="player-menu-back" data-back>{{ t .Lang "player.subSize" }}</button>
       <section data-group="size" role="group" aria-label='{{ t .Lang "player.subSize" }}'>
         <div class="player-size"><button type="button" role="menuitem" data-size="-10" data-label='{{ t .Lang "player.smaller" }}' aria-label='{{ t .Lang "player.smaller" }}, {{ .SubSize }}%'>−</button><output aria-hidden="true">{{ .SubSize }}%</output><button type="button" role="menuitem" data-size="10" data-label='{{ t .Lang "player.larger" }}' aria-label='{{ t .Lang "player.larger" }}, {{ .SubSize }}%'>+</button></div>
+      </section>
+    </div>
+    <div class="player-menu-page" data-page="timing" hidden>
+      <button type="button" role="menuitem" class="player-menu-back" data-back>{{ t .Lang "player.sub_timing" }}</button>
+      <section data-group="timing" role="group" aria-label='{{ t .Lang "player.sub_timing" }}'>
+        <div class="player-size"><button type="button" role="menuitem" data-timing="-0.1" data-label='{{ t .Lang "player.sub_earlier" }}' aria-label='{{ t .Lang "player.sub_earlier" }}'>−</button><output aria-hidden="true">0.0 s</output><button type="button" role="menuitem" data-timing="0.1" data-label='{{ t .Lang "player.sub_later" }}' aria-label='{{ t .Lang "player.sub_later" }}'>+</button></div>
+        <ul role="none"><li role="none"><button type="button" role="menuitem" data-timing="0">{{ t .Lang "player.sub_timing_reset" }}</button></li></ul>
       </section>
     </div>
     <div class="player-menu-page player-menu-find" data-page="find" hidden>

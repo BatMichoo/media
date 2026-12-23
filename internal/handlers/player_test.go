@@ -72,7 +72,7 @@ func TestWatchPageData(t *testing.T) {
 	// Two levels: the settings with their values, a page per setting, each
 	// with a Back row; Find subtitles under Subtitles.
 	main := p.Find(`.player-menu [data-page="main"]`)
-	for _, o := range []string{"subtitles", "audio", "size"} {
+	for _, o := range []string{"subtitles", "audio", "size", "timing"} {
 		assert.Equal(t, 1, main.Find(`[data-open="`+o+`"] [data-value="`+o+`"]`).Length(), o)
 		pg := p.Find(`.player-menu [data-page="` + o + `"]`)
 		assert.Equal(t, 1, pg.Length(), o)
@@ -86,6 +86,10 @@ func TestWatchPageData(t *testing.T) {
 	assert.Equal(t, 1, p.Find(`.player-menu [data-page="subtitles"] [data-open="find"]`).Length())
 	assert.Equal(t, 1, p.Find(`.player-menu [data-page="find"] [data-back]`).Length())
 	assert.Equal(t, 1, p.Find(`.player-menu-backdrop`).Length(), "the phone sheet's dim")
+	// Subtitle timing: earlier and later by a tenth of a second, and reset.
+	for _, v := range []string{"-0.1", "0.1", "0"} {
+		assert.Equal(t, 1, p.Find(`[data-page="timing"] button[data-timing="`+v+`"]`).Length(), v)
+	}
 	// The menu's groups are named groups whose lists don't hide the items from screen readers.
 	p.Find(".player-menu section").Each(func(_ int, s *goquery.Selection) {
 		role, _ := s.Attr("role")

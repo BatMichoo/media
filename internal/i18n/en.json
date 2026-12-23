@@ -162,5 +162,9 @@
   "delete.message_movie": "Delete %s? Its files are deleted from the server for everyone and its download stops. This can't be undone.",
   "delete.message_show": "Delete %s? Its files are deleted from the server for everyone and its downloads stop. This can't be undone.",
   "delete.message_mine": "Delete the seasons of %s you downloaded? Their files are deleted from the server for everyone; seasons others downloaded stay. This can't be undone.",
-  "delete.confirm": "Delete"
+  "delete.confirm": "Delete",
+  "player.sub_timing": "Subtitle timing",
+  "player.sub_earlier": "Subtitles earlier",
+  "player.sub_later": "Subtitles later",
+  "player.sub_timing_reset": "Reset"
 }

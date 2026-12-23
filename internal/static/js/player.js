@@ -86,6 +86,8 @@
     var sizeOut = sizeGroup.querySelector("output");
     var audioRow = menu.querySelector('[data-row="audio"]');
     var sizeRow = menu.querySelector('[data-row="size"]');
+    var timingRow = menu.querySelector('[data-row="timing"]');
+    var timingGroup = menu.querySelector('[data-group="timing"]');
     function rowValue(name, text) { menu.querySelector('[data-value="' + name + '"]').textContent = text; }
     var errorBox = root.querySelector(".player-error");
 
@@ -280,8 +282,11 @@
         if (t.lang) el.srclang = t.lang;
         el.src = t.url;
         el.dataset.index = t.index;
+        // Cues come when the track is first shown: shift them then.
+        el.addEventListener("load", function () { shiftCues(el.track); });
         video.appendChild(el);
       });
+      loadShift();
       showSubtitle(s.sub);
     }
 
@@ -337,6 +342,7 @@
       // Picture subtitles are part of the picture: no size to change.
       var shown = s.sub === null ? null : track(s.subtitles, s.sub);
       sizeRow.hidden = !shown || shown.image;
+      timingRow.hidden = sizeRow.hidden;
       // The settings' rows show what's chosen.
       rowValue("subtitles", shown ? (shown.label || shown.lang) : L.off);
       var aud = s.audio === null ? s.audioTracks[0] : track(s.audioTracks, s.audio);
@@ -358,6 +364,46 @@
       });
     }
     applySize(subSize);
+
+    // Subtitle timing: a shift in seconds (+ later, − earlier) for the text
+    // subtitles of this video, done on the cues themselves so the stream
+    // goes on. Kept in this browser per video: a wrong timing belongs to
+    // one subtitle file, not to the person.
+    var TIMING_MAX = 60;
+    var subShift = 0;
+    function shiftKey() { return "media.subShift." + parts[part].id; }
+    function loadShift() {
+      var v = 0;
+      try { v = Number(localStorage.getItem(shiftKey())) || 0; } catch (e) {}
+      setShift(v, true);
+    }
+    function shiftText(v) { return (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(1) + " s"; }
+    // shiftCues moves a track's cues to the current shift, from the times
+    // they came with (kept on each cue the first time).
+    function shiftCues(tt) {
+      if (!tt || !tt.cues) return;
+      for (var i = 0; i < tt.cues.length; i++) {
+        var c = tt.cues[i];
+        if (c.origStart === undefined) { c.origStart = c.startTime; c.origEnd = c.endTime; }
+        c.startTime = Math.max(0, c.origStart + subShift);
+        c.endTime = Math.max(0, c.origEnd + subShift);
+      }
+    }
+    function setShift(v, quiet) {
+      subShift = Math.round(Math.max(-TIMING_MAX, Math.min(TIMING_MAX, v)) * 10) / 10;
+      var text = shiftText(subShift);
+      timingGroup.querySelector("output").textContent = text;
+      rowValue("timing", text);
+      timingGroup.querySelectorAll("button[data-label]").forEach(function (b) {
+        b.setAttribute("aria-label", b.dataset.label + ", " + text);
+      });
+      Array.prototype.forEach.call(video.querySelectorAll("track"), function (el) { shiftCues(el.track); });
+      if (quiet) return;
+      try {
+        if (subShift) localStorage.setItem(shiftKey(), String(subShift));
+        else localStorage.removeItem(shiftKey());
+      } catch (e) {}
+    }
     // saveSize sends a size still waiting to be saved.
     function saveSize() {
       if (!sizeSave) return;
@@ -429,7 +475,7 @@
     // fetched, waited for among the tracks and shown.
     // The menu's pages: the settings ("main") and a page per setting, one
     // shown at a time. PARENT is where Back goes from each.
-    var PARENT = { subtitles: "main", audio: "main", size: "main", find: "subtitles" };
+    var PARENT = { subtitles: "main", audio: "main", size: "main", timing: "main", find: "subtitles" };
     var pages = menu.querySelectorAll("[data-page]");
     var page = "main";
     var findView = menu.querySelector('[data-page="find"]');
@@ -532,6 +578,13 @@
       var op = e.target.closest("button[data-open]");
       if (op) { showPage(op.dataset.open); return; }
       if (e.target.closest("button[data-back]")) { goBack(); return; }
+      var tb = e.target.closest("button[data-timing]");
+      if (tb) {
+        // Stays open, as size does, to press again while watching.
+        var step = Number(tb.dataset.timing);
+        setShift(step ? subShift + step : 0);
+        return;
+      }
       var sb = e.target.closest("button[data-size]");
       if (sb) {
         // The menu stays open so the person can press again while watching.
@@ -1059,6 +1112,9 @@
         else if (e.key === "ArrowUp") next = (i - 1 + bs.length) % bs.length;
         else if (e.key === "Home") next = 0;
         else if (e.key === "End") next = bs.length - 1;
+        else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && document.activeElement.dataset.label && document.activeElement.dataset.timing) {
+          next = bs.indexOf(timingGroup.querySelector('button[data-timing="' + (e.key === "ArrowLeft" ? "-0.1" : "0.1") + '"]'));
+        }
         else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && document.activeElement.dataset.size) {
           // Between − and +, as they sit side by side.
           next = bs.indexOf(sizeGroup.querySelector('button[data-size="' + (e.key === "ArrowLeft" ? "-10" : "10") + '"]'));
