@@ -23,6 +23,7 @@ type fake struct {
 	mu     sync.Mutex
 	reqs   []req
 	routes map[string]func(r *http.Request, body map[string]any) (int, any)
+	files  map[string][2]string // route: content type, body (not JSON)
 }
 
 func newFake(t *testing.T) (*fake, *Client) {
@@ -43,7 +44,13 @@ func newFake(t *testing.T) (*fake, *Client) {
 		f.mu.Lock()
 		f.reqs = append(f.reqs, req{r.Method, r.URL.Path, r.URL.RawQuery, r.Header.Get("Authorization"), body, string(raw)})
 		h, ok := f.routes[r.Method+" "+r.URL.Path]
+		file, isFile := f.files[r.Method+" "+r.URL.Path]
 		f.mu.Unlock()
+		if isFile {
+			w.Header().Set("Content-Type", file[0])
+			_, _ = io.WriteString(w, file[1])
+			return
+		}
 		if !ok {
 			http.NotFound(w, r)
 			return
@@ -68,6 +75,16 @@ func (f *fake) on(route string, h func(r *http.Request, body map[string]any) (in
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.routes[route] = h
+}
+
+// raw makes route answer a file of the given content type.
+func (f *fake) raw(route, contentType, body string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.files == nil {
+		f.files = map[string][2]string{}
+	}
+	f.files[route] = [2]string{contentType, body}
 }
 
 func (f *fake) json(route string, out any) {

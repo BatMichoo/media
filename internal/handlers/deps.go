@@ -57,7 +57,7 @@ type Library interface {
 	Refresh(ctx context.Context) error
 	// Subtitles from subtitle sites, through Jellyfin.
 	SearchSubtitles(ctx context.Context, itemID, lang string) ([]jellyfin.RemoteSubtitle, error)
-	DownloadSubtitle(ctx context.Context, itemID, subtitleID string) error
+	FetchSubtitle(ctx context.Context, subtitleID string) (data []byte, ext string, err error)
 }
 
 // Watching is each person's progress and languages.

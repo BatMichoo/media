@@ -121,11 +121,21 @@ func TestSearchSubtitles(t *testing.T) {
 	assert.Contains(t, f.find("GET /Items/m1/RemoteSearch/Subtitles/bul").Query, "isPerfectMatch=false")
 }
 
-func TestDownloadSubtitle(t *testing.T) {
+func TestFetchSubtitle(t *testing.T) {
 	f, c := loggedIn(t)
-	f.on("POST /Items/m1/RemoteSearch/Subtitles/subssabbz_1", func(*http.Request, map[string]any) (int, any) { return 204, nil })
-	require.NoError(t, c.DownloadSubtitle(context.Background(), "m1", "subssabbz_1"))
-	assert.NotNil(t, f.find("POST /Items/m1/RemoteSearch/Subtitles/subssabbz_1"))
+	f.raw("GET /Providers/Subtitles/Subtitles/subssabbz_1", "application/x-subrip", "1\n00:00:01,000 --> 00:00:02,000\nЗдравей\n")
+	data, ext, err := c.FetchSubtitle(context.Background(), "subssabbz_1")
+	require.NoError(t, err)
+	assert.Equal(t, "srt", ext)
+	assert.Contains(t, string(data), "Здравей")
+
+	f.raw("GET /Providers/Subtitles/Subtitles/ass_1", "text/x-ass", "[Script Info]")
+	_, ext, err = c.FetchSubtitle(context.Background(), "ass_1")
+	require.NoError(t, err)
+	assert.Equal(t, "ass", ext)
+
+	_, _, err = c.FetchSubtitle(context.Background(), "missing")
+	assert.Error(t, err)
 }
 
 // A subtitle search waits on other sites: it may take longer than other

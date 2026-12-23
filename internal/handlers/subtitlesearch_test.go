@@ -40,6 +40,7 @@ func TestSearchSubtitlesPage(t *testing.T) {
 	assert.Contains(t, rows.Last().Text(), "120 downloads")
 	assert.Equal(t, "/subtitles/"+m.ID+"/use", rows.First().Find("form").AttrOr("hx-post", ""))
 	assert.Equal(t, "subsunacs_2", rows.First().Find("input[name=sub]").AttrOr("value", ""))
+	assert.Equal(t, "bg", rows.First().Find("input[name=lang]").AttrOr("value", ""))
 }
 
 func TestSearchSubtitlesJSON(t *testing.T) {
@@ -80,10 +81,18 @@ func TestUseSubtitlePage(t *testing.T) {
 	a := newApp(t)
 	m := movie("Dune", "Dune (2021)", 2021)
 	a.cat.items[m.ID] = m
-	w, _ := a.post(t, "/subtitles/"+m.ID+"/use", url.Values{"sub": {"subsunacs_2"}}, "HX-Request", "true")
+	w, _ := a.post(t, "/subtitles/"+m.ID+"/use", url.Values{"sub": {"subsunacs_2"}, "lang": {"bg"}}, "HX-Request", "true")
 	assert.Equal(t, 204, w.Code)
 	assert.Equal(t, "/movies/"+m.ID+"?subs=1", w.Header().Get("HX-Redirect"), "back to the page, saying they were added")
-	assert.Equal(t, []string{m.ID + " subsunacs_2"}, a.lib.fetched)
+	assert.Equal(t, []string{"subsunacs_2"}, a.lib.fetched)
+	// Kept with the video as an upload is: Jellyfin can't write there.
+	require.Len(t, a.dl.libSubs, 1)
+	assert.Equal(t, "library/Movies/Dune (2021)/Dune (2021).mkv", a.dl.libSubs[0].Video)
+	assert.Equal(t, "movie", string(a.dl.libSubs[0].Kind))
+	require.Len(t, a.dl.libSubs[0].Uploads, 1)
+	assert.Equal(t, "subtitle.srt", a.dl.libSubs[0].Uploads[0].Name)
+	assert.Equal(t, "bg", a.dl.libSubs[0].Uploads[0].Lang)
+	assert.Contains(t, string(a.dl.libSubs[0].Uploads[0].Data), "Здравей")
 	assert.Equal(t, []string{m.ID}, a.lib.items, "Jellyfin asked to look at the item")
 }
 
@@ -99,7 +108,7 @@ func TestUseSubtitlePlayerGetsTrack(t *testing.T) {
 		{Subtitles: []jellyfin.Track{pic}},                          // not there yet
 		{Subtitles: []jellyfin.Track{pic, {Index: 7, Lang: "bul"}}}, // there
 	}
-	w, _ := a.post(t, "/subtitles/"+m.ID+"/use", url.Values{"sub": {"subsunacs_2"}}, "Accept", "application/json")
+	w, _ := a.post(t, "/subtitles/"+m.ID+"/use", url.Values{"sub": {"subsunacs_2"}, "lang": {"bg"}}, "Accept", "application/json")
 	require.Equal(t, 200, w.Code)
 	assert.JSONEq(t, `{"sub": 7}`, w.Body.String())
 }
@@ -109,7 +118,7 @@ func TestUseSubtitleNotYetThere(t *testing.T) {
 	a := newApp(t)
 	m := movie("Dune", "Dune (2021)", 2021)
 	a.cat.items[m.ID] = m
-	w, _ := a.post(t, "/subtitles/"+m.ID+"/use", url.Values{"sub": {"subsunacs_2"}}, "Accept", "application/json")
+	w, _ := a.post(t, "/subtitles/"+m.ID+"/use", url.Values{"sub": {"subsunacs_2"}, "lang": {"bg"}}, "Accept", "application/json")
 	require.Equal(t, 200, w.Code)
 	assert.JSONEq(t, `{"sub": null}`, w.Body.String())
 }
@@ -119,13 +128,15 @@ func TestUseSubtitleFails(t *testing.T) {
 	m := movie("Dune", "Dune (2021)", 2021)
 	a.cat.items[m.ID] = m
 	a.lib.fetchErr = errors.New("site down")
-	w, _ := a.post(t, "/subtitles/"+m.ID+"/use", url.Values{"sub": {"subsunacs_2"}}, "Accept", "application/json")
+	w, _ := a.post(t, "/subtitles/"+m.ID+"/use", url.Values{"sub": {"subsunacs_2"}, "lang": {"bg"}}, "Accept", "application/json")
 	assert.Equal(t, 502, w.Code)
-	_, doc := a.post(t, "/subtitles/"+m.ID+"/use", url.Values{"sub": {"subsunacs_2"}}, "HX-Request", "true")
+	_, doc := a.post(t, "/subtitles/"+m.ID+"/use", url.Values{"sub": {"subsunacs_2"}, "lang": {"bg"}}, "HX-Request", "true")
 	assert.Contains(t, doc.Find(".form-error").Text(), "Couldn't get that subtitle")
 	w, _ = a.post(t, "/subtitles/"+m.ID+"/use", url.Values{}, "HX-Request", "true")
 	assert.Equal(t, 400, w.Code)
-	w, _ = a.post(t, "/subtitles/"+m.ID+"/use", url.Values{"sub": {strings.Repeat("x", maxSubtitleID+1)}}, "HX-Request", "true")
+	w, _ = a.post(t, "/subtitles/"+m.ID+"/use", url.Values{"sub": {"subsunacs_2"}, "lang": {"fr"}}, "HX-Request", "true")
+	assert.Equal(t, 400, w.Code, "the language is said: bg or en")
+	w, _ = a.post(t, "/subtitles/"+m.ID+"/use", url.Values{"sub": {strings.Repeat("x", maxSubtitleID+1)}, "lang": {"bg"}}, "HX-Request", "true")
 	assert.Equal(t, 400, w.Code)
 }
 
@@ -135,9 +146,9 @@ func TestUseSubtitleLongID(t *testing.T) {
 	m := movie("Dune", "Dune (2021)", 2021)
 	a.cat.items[m.ID] = m
 	long := "138ff367d0a3613222af441a4d11ffb6_subs.sab.bz" + strings.Repeat("eyJGaWxlIjoiRGVu", 40)
-	w, _ := a.post(t, "/subtitles/"+m.ID+"/use", url.Values{"sub": {long}}, "HX-Request", "true")
+	w, _ := a.post(t, "/subtitles/"+m.ID+"/use", url.Values{"sub": {long}, "lang": {"bg"}}, "HX-Request", "true")
 	assert.Equal(t, 204, w.Code)
-	assert.Equal(t, []string{m.ID + " " + long}, a.lib.fetched)
+	assert.Equal(t, []string{long}, a.lib.fetched)
 }
 
 func TestSubtitleSearchOnPages(t *testing.T) {

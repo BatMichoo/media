@@ -101,7 +101,7 @@
 {{ define "media/subs-results" }}
 {{ if .Error }}<p class="form-error" role="alert">{{ .Error }}</p>
 {{ else if not .Results }}<p class="empty">{{ t .Lang "subs.none" }}</p>
-{{ else }}{{ $id := .ID }}{{ $lang := .Lang }}
+{{ else }}{{ $id := .ID }}{{ $lang := .Lang }}{{ $subLang := .SubLang }}
 <ul class="subs-found">
   {{ range .Results }}
   <li>
@@ -111,6 +111,7 @@
     </div>
     <form hx-post="/subtitles/{{ $id }}/use" hx-target="#subs-results-{{ $id }}" hx-swap="innerHTML" hx-disabled-elt="#subs-results-{{ $id }} button">
       <input type="hidden" name="sub" value="{{ .ID }}" />
+      <input type="hidden" name="lang" value="{{ $subLang }}" />
       <button type="submit" class="btn-secondary">{{ t $lang "subs.use" }}</button>
     </form>
   </li>

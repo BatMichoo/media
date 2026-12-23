@@ -464,6 +464,7 @@
           b.type = "button";
           b.setAttribute("role", "menuitem");
           b.dataset.subId = sub.id;
+          b.dataset.subLang = code;
           b.textContent = sub.name + (sub.hashMatch ? " · " + L["subs.made_for_file"] : "");
           li.appendChild(b);
           findList.appendChild(li);
@@ -481,6 +482,7 @@
       setFindStatus(L.adding);
       var f = new FormData();
       f.append("sub", b.dataset.subId);
+      f.append("lang", b.dataset.subLang);
       var forPart = part;
       fetch("/subtitles/" + parts[part].id + "/use", {
         method: "POST", body: f, headers: { Accept: "application/json" }, credentials: "same-origin",

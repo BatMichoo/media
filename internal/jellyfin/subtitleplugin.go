@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"mime"
+	"net/http"
 	"net/url"
 	"sort"
 	"strings"
@@ -159,10 +162,54 @@ func (c *Client) SearchSubtitles(ctx context.Context, itemID, lang string) ([]Re
 	return subs, nil
 }
 
-// DownloadSubtitle has Jellyfin fetch a subtitle SearchSubtitles found and
-// keep it with the item; it shows among the item's tracks once Jellyfin
-// has looked at the item again.
-func (c *Client) DownloadSubtitle(ctx context.Context, itemID, subtitleID string) error {
-	p := "/Items/" + url.PathEscape(itemID) + "/RemoteSearch/Subtitles/" + url.PathEscape(subtitleID)
-	return c.post(slow(ctx, SubtitleSiteTimeout), p, nil, nil, nil)
+// subtitleTypes are the file types Jellyfin sends subtitles as, by MIME
+// type; a type not among them is taken for SubRip.
+var subtitleTypes = map[string]string{
+	"application/x-subrip": "srt", "text/srt": "srt",
+	"text/vtt":   "vtt",
+	"text/x-ssa": "ssa", "application/x-ssa": "ssa",
+	"text/x-ass": "ass", "application/x-ass": "ass",
+}
+
+// maxFetchedSubtitle bounds a fetched subtitle file (a film's is ~100 KB).
+const maxFetchedSubtitle = 4 << 20
+
+// FetchSubtitle gets the file of a subtitle SearchSubtitles found, and its
+// type ("srt", "ass", ...). Jellyfin only fetches it: it can't keep it with
+// the video, the library being read-only for it, so the app does.
+func (c *Client) FetchSubtitle(ctx context.Context, subtitleID string) (data []byte, ext string, err error) {
+	ctx, cancel := context.WithTimeout(ctx, SubtitleSiteTimeout)
+	defer cancel()
+	p := "/Providers/Subtitles/Subtitles/" + url.PathEscape(subtitleID)
+	for attempt := 0; ; attempt++ {
+		resp, err := c.raw(ctx, http.MethodGet, p, nil, nil)
+		if err != nil {
+			return nil, "", fmt.Errorf("GET %s: %w", p, err)
+		}
+		if resp.StatusCode == http.StatusUnauthorized && attempt == 0 {
+			drain(resp)
+			if err := c.Login(ctx); err != nil {
+				return nil, "", err
+			}
+			continue
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			drain(resp)
+			return nil, "", fmt.Errorf("GET %s: %s", p, resp.Status)
+		}
+		data, err = io.ReadAll(io.LimitReader(resp.Body, maxFetchedSubtitle+1))
+		if err != nil {
+			return nil, "", err
+		}
+		if len(data) > maxFetchedSubtitle {
+			return nil, "", fmt.Errorf("subtitle %s is over %d bytes", subtitleID, maxFetchedSubtitle)
+		}
+		mt, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+		ext = subtitleTypes[mt]
+		if ext == "" {
+			ext = "srt"
+		}
+		return data, ext, nil
+	}
 }

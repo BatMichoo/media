@@ -19,7 +19,7 @@ type fakeLibrary struct {
 	found     []jellyfin.RemoteSubtitle
 	searchErr error
 	searches  []string // "item lang"
-	fetched   []string // "item subtitle"
+	fetched   []string // subtitle ids
 	fetchErr  error
 }
 
@@ -28,9 +28,12 @@ func (l *fakeLibrary) SearchSubtitles(_ context.Context, item, lang string) ([]j
 	return l.found, l.searchErr
 }
 
-func (l *fakeLibrary) DownloadSubtitle(_ context.Context, item, sub string) error {
-	l.fetched = append(l.fetched, item+" "+sub)
-	return l.fetchErr
+func (l *fakeLibrary) FetchSubtitle(_ context.Context, sub string) ([]byte, string, error) {
+	l.fetched = append(l.fetched, sub)
+	if l.fetchErr != nil {
+		return nil, "", l.fetchErr
+	}
+	return []byte("1\n00:00:01,000 --> 00:00:02,000\nЗдравей\n"), "srt", nil
 }
 
 func (l *fakeLibrary) RefreshItem(_ context.Context, id string) error {
