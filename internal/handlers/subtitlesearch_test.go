@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -124,6 +125,19 @@ func TestUseSubtitleFails(t *testing.T) {
 	assert.Contains(t, doc.Find(".form-error").Text(), "Couldn't get that subtitle")
 	w, _ = a.post(t, "/subtitles/"+m.ID+"/use", url.Values{}, "HX-Request", "true")
 	assert.Equal(t, 400, w.Code)
+	w, _ = a.post(t, "/subtitles/"+m.ID+"/use", url.Values{"sub": {strings.Repeat("x", maxSubtitleID+1)}}, "HX-Request", "true")
+	assert.Equal(t, 400, w.Code)
+}
+
+// Subbuzz's ids carry the download address: 600+ bytes.
+func TestUseSubtitleLongID(t *testing.T) {
+	a := newApp(t)
+	m := movie("Dune", "Dune (2021)", 2021)
+	a.cat.items[m.ID] = m
+	long := "138ff367d0a3613222af441a4d11ffb6_subs.sab.bz" + strings.Repeat("eyJGaWxlIjoiRGVu", 40)
+	w, _ := a.post(t, "/subtitles/"+m.ID+"/use", url.Values{"sub": {long}}, "HX-Request", "true")
+	assert.Equal(t, 204, w.Code)
+	assert.Equal(t, []string{m.ID + " " + long}, a.lib.fetched)
 }
 
 func TestSubtitleSearchOnPages(t *testing.T) {

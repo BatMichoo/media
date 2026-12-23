@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -125,4 +126,23 @@ func TestDownloadSubtitle(t *testing.T) {
 	f.on("POST /Items/m1/RemoteSearch/Subtitles/subssabbz_1", func(*http.Request, map[string]any) (int, any) { return 204, nil })
 	require.NoError(t, c.DownloadSubtitle(context.Background(), "m1", "subssabbz_1"))
 	assert.NotNil(t, f.find("POST /Items/m1/RemoteSearch/Subtitles/subssabbz_1"))
+}
+
+// A subtitle search waits on other sites: it may take longer than other
+// calls.
+func TestSearchSubtitlesSlow(t *testing.T) {
+	f, c := loggedIn(t)
+	c.APITimeout = 50 * time.Millisecond
+	f.on("GET /Items/m1/RemoteSearch/Subtitles/bul", func(*http.Request, map[string]any) (int, any) {
+		time.Sleep(150 * time.Millisecond)
+		return 200, []any{}
+	})
+	_, err := c.SearchSubtitles(context.Background(), "m1", "bul")
+	require.NoError(t, err)
+	f.on("GET /Items/m1", func(*http.Request, map[string]any) (int, any) {
+		time.Sleep(150 * time.Millisecond)
+		return 200, map[string]any{}
+	})
+	_, err = c.Item(context.Background(), "m1")
+	assert.Error(t, err, "other calls keep their bound")
 }

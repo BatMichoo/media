@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"time"
 )
 
 // Subbuzz is the Jellyfin plugin that finds subtitles on subtitle sites;
@@ -125,6 +126,10 @@ func sameGUID(a, b string) bool {
 	return norm(a) == norm(b)
 }
 
+// SubtitleSiteTimeout bounds a subtitle search or fetch: Jellyfin asks the
+// subtitle sites one by one first, which takes some 20 s.
+const SubtitleSiteTimeout = 90 * time.Second
+
 // RemoteSubtitle is a subtitle file a subtitle site has for an item.
 type RemoteSubtitle struct {
 	ID, Name, Provider, Format string
@@ -142,7 +147,7 @@ func (c *Client) SearchSubtitles(ctx context.Context, itemID, lang string) ([]Re
 		IsHashMatch                    bool
 	}
 	p := "/Items/" + url.PathEscape(itemID) + "/RemoteSearch/Subtitles/" + url.PathEscape(lang)
-	if err := c.get(ctx, p, url.Values{"isPerfectMatch": {"false"}}, &out); err != nil {
+	if err := c.get(slow(ctx, SubtitleSiteTimeout), p, url.Values{"isPerfectMatch": {"false"}}, &out); err != nil {
 		return nil, err
 	}
 	subs := make([]RemoteSubtitle, 0, len(out))
@@ -159,5 +164,5 @@ func (c *Client) SearchSubtitles(ctx context.Context, itemID, lang string) ([]Re
 // has looked at the item again.
 func (c *Client) DownloadSubtitle(ctx context.Context, itemID, subtitleID string) error {
 	p := "/Items/" + url.PathEscape(itemID) + "/RemoteSearch/Subtitles/" + url.PathEscape(subtitleID)
-	return c.post(ctx, p, nil, nil, nil)
+	return c.post(slow(ctx, SubtitleSiteTimeout), p, nil, nil, nil)
 }

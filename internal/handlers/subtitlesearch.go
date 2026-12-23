@@ -21,6 +21,9 @@ var searchLangs = map[string]string{"bg": "bul", "en": "eng"}
 // newSubtitlePoll how often they are read meanwhile.
 var newSubtitleWait, newSubtitlePoll = 20 * time.Second, time.Second
 
+// maxSubtitleID bounds a subtitle id sent back to be fetched.
+const maxSubtitleID = 8 << 10
+
 type remoteSubJSON struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
@@ -117,7 +120,8 @@ func (h *web) useSubtitle(c *gin.Context) {
 		return
 	}
 	sub := c.PostForm("sub")
-	if sub == "" || len(sub) > 512 {
+	// Subbuzz's ids carry the whole download address (600+ bytes).
+	if sub == "" || len(sub) > maxSubtitleID {
 		c.String(http.StatusBadRequest, "sub missing")
 		return
 	}

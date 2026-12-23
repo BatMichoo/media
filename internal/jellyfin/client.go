@@ -120,12 +120,23 @@ func (c *Client) raw(ctx context.Context, method, path string, body []byte, h ht
 	return c.httpClient().Do(req)
 }
 
+type slowKey struct{}
+
+// slow lets the JSON calls made with ctx take up to d: for those Jellyfin
+// answers only after asking other sites (subtitle search).
+func slow(ctx context.Context, d time.Duration) context.Context {
+	return context.WithValue(ctx, slowKey{}, d)
+}
+
 // send makes a JSON request and decodes a JSON answer into out (if not
 // nil). With relogin, a 401 leads to one new login and one retry.
 func (c *Client) send(ctx context.Context, method, path string, in, out any, relogin bool) error {
 	timeout := c.APITimeout
 	if timeout <= 0 {
 		timeout = 30 * time.Second
+	}
+	if d, ok := ctx.Value(slowKey{}).(time.Duration); ok && d > timeout {
+		timeout = d
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
