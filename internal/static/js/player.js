@@ -84,6 +84,9 @@
     var audioList = audioGroup.querySelector("ul");
     var sizeGroup = menu.querySelector('[data-group="size"]');
     var sizeOut = sizeGroup.querySelector("output");
+    var audioRow = menu.querySelector('[data-row="audio"]');
+    var sizeRow = menu.querySelector('[data-row="size"]');
+    function rowValue(name, text) { menu.querySelector('[data-value="' + name + '"]').textContent = text; }
     var errorBox = root.querySelector(".player-error");
 
     var item = root.dataset.item;
@@ -330,10 +333,14 @@
         var chosen = s.audio === null ? i === 0 : s.audio === t.index;
         audioList.appendChild(menuItem(String(t.index), t.label || t.lang, chosen));
       });
-      audioGroup.hidden = s.audioTracks.length < 2;
+      audioRow.hidden = s.audioTracks.length < 2;
       // Picture subtitles are part of the picture: no size to change.
       var shown = s.sub === null ? null : track(s.subtitles, s.sub);
-      sizeGroup.hidden = !shown || shown.image;
+      sizeRow.hidden = !shown || shown.image;
+      // The settings' rows show what's chosen.
+      rowValue("subtitles", shown ? (shown.label || shown.lang) : L.off);
+      var aud = s.audio === null ? s.audioTracks[0] : track(s.audioTracks, s.audio);
+      rowValue("audio", aud ? (aud.label || aud.lang) : "");
     }
 
     // applySize shows subtitles at n percent; ::cue gets a rule of its own
@@ -342,6 +349,7 @@
       subSize = Math.min(SIZE_MAX, Math.max(SIZE_MIN, n));
       cueStyle.textContent = "#player video::cue { font-size: " + (1.4 * subSize / 100).toFixed(2) + "em; }";
       sizeOut.textContent = subSize + "%";
+      rowValue("size", subSize + "%");
       sizeGroup.querySelectorAll("button[data-size]").forEach(function (b) {
         var end = Number(b.dataset.size) < 0 ? subSize <= SIZE_MIN : subSize >= SIZE_MAX;
         b.setAttribute("aria-disabled", end ? "true" : "false");
@@ -404,13 +412,12 @@
       menu.hidden = false;
       settingsBtn.setAttribute("aria-expanded", "true");
       root.classList.add("menu-open");
-      var checked = menu.querySelector('button[aria-checked="true"]');
-      (checked || menuButtons()[0] || settingsBtn).focus();
+      showPage("main");
       wake();
     }
     function closeMenu() {
       if (menu.hidden) return;
-      showFind(false);
+      showPage("main", null, true);
       menu.hidden = true;
       settingsBtn.setAttribute("aria-expanded", "false");
       root.classList.remove("menu-open");
@@ -420,21 +427,34 @@
     // --- Finding subtitles on subtitle sites (through Jellyfin): a view of
     // the menu with the languages, then what was found there. A pick is
     // fetched, waited for among the tracks and shown.
-    var findMain = menu.querySelector(".player-menu-main");
-    var findView = menu.querySelector(".player-menu-find");
+    // The menu's pages: the settings ("main") and a page per setting, one
+    // shown at a time. PARENT is where Back goes from each.
+    var PARENT = { subtitles: "main", audio: "main", size: "main", find: "subtitles" };
+    var pages = menu.querySelectorAll("[data-page]");
+    var page = "main";
+    var findView = menu.querySelector('[data-page="find"]');
     var findStatus = findView.querySelector(".player-find-status");
     var findList = findView.querySelector(".player-find-results");
-    var findSeq = 0; // answers for an older search (or a closed view) are dropped
-    function showFind(on) {
-      if (findView.hidden === !on) return;
-      findMain.hidden = on;
-      findView.hidden = !on;
-      if (on) {
-        (findView.querySelector('[data-find-lang][aria-checked="true"]') || findView.querySelector("[data-find-lang]")).focus();
-      } else {
-        findSeq++;
-      }
+    var findSeq = 0; // answers for an older search (or a page left) are dropped
+    // showPage shows a page and puts focus on focusTo, else its current
+    // choice, else its first button (quiet: no focus, for a closing menu).
+    function showPage(name, focusTo, quiet) {
+      if (page === "find" && name !== "find") findSeq++;
+      page = name;
+      Array.prototype.forEach.call(pages, function (p) { p.hidden = p.dataset.page !== name; });
+      menu.scrollTop = 0;
+      if (quiet) return;
+      var here = menu.querySelector('[data-page="' + name + '"]');
+      var to = focusTo || (name !== "main" && here.querySelector('button[aria-checked="true"]')) || menuButtons()[0];
+      if (to) to.focus();
       wake();
+    }
+    // goBack goes up a page, to the row that opened this one; from the
+    // settings it closes the menu.
+    function goBack() {
+      var up = PARENT[page];
+      if (!up) { closeMenu(); settingsBtn.focus(); return; }
+      showPage(up, menu.querySelector('[data-page="' + up + '"] [data-open="' + page + '"]'));
     }
     function setFindStatus(text) {
       findStatus.textContent = text || "";
@@ -509,11 +529,9 @@
       if (fl) { findIn(fl.dataset.findLang); return; }
       var fr = e.target.closest("button[data-sub-id]");
       if (fr) { useFound(fr); return; }
-      if (e.target.closest("button[data-find-back]")) {
-        showFind(false);
-        menu.querySelector('[data-action="find-subs"]').focus();
-        return;
-      }
+      var op = e.target.closest("button[data-open]");
+      if (op) { showPage(op.dataset.open); return; }
+      if (e.target.closest("button[data-back]")) { goBack(); return; }
       var sb = e.target.closest("button[data-size]");
       if (sb) {
         // The menu stays open so the person can press again while watching.
@@ -892,7 +910,6 @@
         case "mute": toggleMute(); break;
         case "start-over": startOver(); break;
         case "stats": closeMenu(); settingsBtn.focus(); showStats(statsBox.hidden); break;
-        case "find-subs": showFind(true); break;
       }
     });
 
@@ -1033,7 +1050,7 @@
       var onPage = !focus || focus === document.body || focus === document.documentElement;
       if (!inPlayer && !(onPage && /^[kfmiKFMI]$/.test(e.key)) && !(e.key === "Escape" && menuOpen())) return;
       wake();
-      if (e.key === "Escape" && menuOpen()) { e.preventDefault(); closeMenu(); settingsBtn.focus(); return; }
+      if (e.key === "Escape" && menuOpen()) { e.preventDefault(); goBack(); return; }
       if (menuOpen() && menu.contains(document.activeElement)) {
         // Up/Down/Home/End move through the menu; Enter and Space choose
         // natively; Tab leaves it closed.

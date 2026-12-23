@@ -154,5 +154,6 @@
   "player.searching": "Searching…",
   "player.adding": "Adding…",
   "player.back": "Back",
-  "player.sub_pending": "Added. It shows in the subtitle list in a minute."
+  "player.sub_pending": "Added. It shows in the subtitle list in a minute.",
+  "player.find_online": "Find subtitles online…"
 }

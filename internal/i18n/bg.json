@@ -154,5 +154,6 @@
   "player.searching": "Търсене…",
   "player.adding": "Добавяне…",
   "player.back": "Назад",
-  "player.sub_pending": "Добавени. Ще се появят в списъка до минута."
+  "player.sub_pending": "Добавени. Ще се появят в списъка до минута.",
+  "player.find_online": "Търси субтитри онлайн…"
 }

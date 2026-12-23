@@ -69,13 +69,28 @@ func TestWatchPageData(t *testing.T) {
 	assert.Equal(t, 1, p.Find(`.player-menu [data-group="subtitles"]`).Length())
 	assert.Equal(t, 1, p.Find(`.player-menu [data-group="audio"]`).Length())
 	assert.Equal(t, 1, p.Find(".player-spinner").Length())
+	// Two levels: the settings with their values, a page per setting, each
+	// with a Back row; Find subtitles under Subtitles.
+	main := p.Find(`.player-menu [data-page="main"]`)
+	for _, o := range []string{"subtitles", "audio", "size"} {
+		assert.Equal(t, 1, main.Find(`[data-open="`+o+`"] [data-value="`+o+`"]`).Length(), o)
+		pg := p.Find(`.player-menu [data-page="` + o + `"]`)
+		assert.Equal(t, 1, pg.Length(), o)
+		_, hidden := pg.Attr("hidden")
+		assert.True(t, hidden, o)
+		assert.Equal(t, 1, pg.Find(`[data-back]`).Length(), o)
+	}
+	for _, a := range []string{"start-over", "stats"} {
+		assert.Equal(t, 1, main.Find(`[data-action="`+a+`"]`).Length(), a)
+	}
+	assert.Equal(t, 1, p.Find(`.player-menu [data-page="subtitles"] [data-open="find"]`).Length())
+	assert.Equal(t, 1, p.Find(`.player-menu [data-page="find"] [data-back]`).Length())
+	assert.Equal(t, 1, p.Find(`.player-menu-backdrop`).Length(), "the phone sheet's dim")
 	// The menu's groups are named groups whose lists don't hide the items from screen readers.
 	p.Find(".player-menu section").Each(func(_ int, s *goquery.Selection) {
 		role, _ := s.Attr("role")
 		assert.Equal(t, "group", role)
-		by, _ := s.Attr("aria-labelledby")
-		require.NotEmpty(t, by)
-		assert.Equal(t, 1, p.Find("h3#"+by).Length(), by)
+		assert.NotEmpty(t, s.AttrOr("aria-label", ""), "named")
 		if g, _ := s.Attr("data-group"); g == "size" {
 			return // − and + buttons, no list
 		}
