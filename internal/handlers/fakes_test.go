@@ -333,6 +333,7 @@ type fakePlayer struct {
 	err     error
 	calls   []playCall
 	streams int // Streams calls
+	later   []jellyfin.Tracks
 	reports []string
 	tc      *jellyfin.Transcode // nil: nothing being converted
 	tcErr   error
@@ -350,6 +351,13 @@ type playCall struct {
 
 func (p *fakePlayer) Streams(_ context.Context, item string) (jellyfin.Tracks, error) {
 	p.streams++
+	if len(p.later) > 0 { // tracks changing between reads: each read the next, the last kept
+		t := p.later[0]
+		if len(p.later) > 1 {
+			p.later = p.later[1:]
+		}
+		return t, p.err
+	}
 	return jellyfin.Tracks{MediaSourceID: p.src.MediaSourceID, Subtitles: p.src.Subtitles, Audio: p.src.Audio}, p.err
 }
 

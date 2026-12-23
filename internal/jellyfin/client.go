@@ -35,6 +35,10 @@ type Client struct {
 	token  string
 	userID string
 	ready  bool
+	// restartedFor is set once Jellyfin was restarted to load the
+	// subtitle plugin, so a plugin that never loads can't restart it
+	// over and over.
+	restartedFor bool
 }
 
 // Ready reports whether Setup has succeeded.

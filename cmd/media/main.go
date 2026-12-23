@@ -86,6 +86,11 @@ func run() int {
 			return jf.Setup(ctx, libraryRoot)
 		}, jf.Ready)
 	})
+	// Apart from the setup above, so a subtitle site plugin that can't be
+	// fetched never keeps the app from working.
+	goWorker(func() {
+		loop.Retry(ctx, "jellyfin subtitle plugin", jf.EnsureSubtitlePlugin)
+	})
 	goWorker(func() {
 		loop.Retry(ctx, "transmission settings", func(ctx context.Context) error {
 			return tr.ConfigureSession(ctx, filepath.Join(cfg.DataDir, "downloads"))

@@ -410,13 +410,108 @@
     }
     function closeMenu() {
       if (menu.hidden) return;
+      showFind(false);
       menu.hidden = true;
       settingsBtn.setAttribute("aria-expanded", "false");
       root.classList.remove("menu-open");
       wake();
     }
 
+    // --- Finding subtitles on subtitle sites (through Jellyfin): a view of
+    // the menu with the languages, then what was found there. A pick is
+    // fetched, waited for among the tracks and shown.
+    var findMain = menu.querySelector(".player-menu-main");
+    var findView = menu.querySelector(".player-menu-find");
+    var findStatus = findView.querySelector(".player-find-status");
+    var findList = findView.querySelector(".player-find-results");
+    var findSeq = 0; // answers for an older search (or a closed view) are dropped
+    function showFind(on) {
+      if (findView.hidden === !on) return;
+      findMain.hidden = on;
+      findView.hidden = !on;
+      if (on) {
+        (findView.querySelector('[data-find-lang][aria-checked="true"]') || findView.querySelector("[data-find-lang]")).focus();
+      } else {
+        findSeq++;
+      }
+      wake();
+    }
+    function setFindStatus(text) {
+      findStatus.textContent = text || "";
+      findStatus.hidden = !text;
+    }
+    function jsonAnswer(r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, body: j }; });
+    }
+    function findIn(code) {
+      var seq = ++findSeq;
+      findView.querySelectorAll("[data-find-lang]").forEach(function (b) {
+        b.setAttribute("aria-checked", b.dataset.findLang === code ? "true" : "false");
+      });
+      findList.replaceChildren();
+      setFindStatus(L.searching);
+      fetch("/subtitles/" + parts[part].id + "/search?lang=" + code, {
+        headers: { Accept: "application/json" }, credentials: "same-origin",
+      }).then(jsonAnswer).then(function (a) {
+        if (seq !== findSeq) return;
+        if (!a.ok) { setFindStatus(a.body.error || L["subs.search_error"]); return; }
+        if (!a.body.length) { setFindStatus(L["subs.none"]); return; }
+        setFindStatus("");
+        a.body.forEach(function (sub) {
+          var li = document.createElement("li");
+          li.setAttribute("role", "none");
+          var b = document.createElement("button");
+          b.type = "button";
+          b.setAttribute("role", "menuitem");
+          b.dataset.subId = sub.id;
+          b.textContent = sub.name + (sub.hashMatch ? " · " + L["subs.made_for_file"] : "");
+          li.appendChild(b);
+          findList.appendChild(li);
+        });
+      }).catch(function () {
+        if (seq === findSeq) setFindStatus(L["subs.search_error"]);
+      });
+    }
+    // useFound fetches a found subtitle. Once it's among the tracks it is
+    // shown, even if the menu was closed meanwhile.
+    function useFound(b) {
+      var seq = ++findSeq;
+      var buttons = findList.querySelectorAll("button");
+      buttons.forEach(function (x) { x.disabled = true; });
+      setFindStatus(L.adding);
+      var f = new FormData();
+      f.append("sub", b.dataset.subId);
+      var forPart = part;
+      fetch("/subtitles/" + parts[part].id + "/use", {
+        method: "POST", body: f, headers: { Accept: "application/json" }, credentials: "same-origin",
+      }).then(jsonAnswer).then(function (a) {
+        var here = seq === findSeq;
+        if (!a.ok) {
+          if (here) { setFindStatus(a.body.error || L["subs.use_error"]); buttons.forEach(function (x) { x.disabled = false; }); }
+          return;
+        }
+        if (a.body.sub === null || a.body.sub === undefined) {
+          if (here) setFindStatus(L.sub_pending);
+          return;
+        }
+        if (dead || part !== forPart || !session) return;
+        if (here) { closeMenu(); settingsBtn.focus(); }
+        load({ audio: session.audio, sub: a.body.sub, start: position() });
+      }).catch(function () {
+        if (seq === findSeq) { setFindStatus(L["subs.use_error"]); buttons.forEach(function (x) { x.disabled = false; }); }
+      });
+    }
+
     menu.addEventListener("click", function (e) {
+      var fl = e.target.closest("button[data-find-lang]");
+      if (fl) { findIn(fl.dataset.findLang); return; }
+      var fr = e.target.closest("button[data-sub-id]");
+      if (fr) { useFound(fr); return; }
+      if (e.target.closest("button[data-find-back]")) {
+        showFind(false);
+        menu.querySelector('[data-action="find-subs"]').focus();
+        return;
+      }
       var sb = e.target.closest("button[data-size]");
       if (sb) {
         // The menu stays open so the person can press again while watching.
@@ -795,6 +890,7 @@
         case "mute": toggleMute(); break;
         case "start-over": startOver(); break;
         case "stats": closeMenu(); settingsBtn.focus(); showStats(statsBox.hidden); break;
+        case "find-subs": showFind(true); break;
       }
     });
 

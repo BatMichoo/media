@@ -141,5 +141,18 @@
   "downloads.peers.one": "%d пиър, %d изпращат",
   "downloads.peers_of.one": "%d от %d пиър, %d изпращат",
   "stuck.no_peers_seeders.one": "Няма свързани пиъри (тракерът вижда %d сийдър)",
-  "stuck.not_sending.one": "%d свързан пиър, но не изпраща"
+  "stuck.not_sending.one": "%d свързан пиър, но не изпраща",
+  "subs.search": "Търсене онлайн",
+  "subs.search_button": "Търси",
+  "subs.none": "Няма намерени субтитри на този език.",
+  "subs.use": "Избери",
+  "subs.downloads": "%d изтегляния",
+  "subs.made_for_file": "за точно този файл",
+  "subs.search_error": "Търсенето на субтитри не работи в момента.",
+  "subs.use_error": "Тези субтитри не можаха да се изтеглят. Опитайте други.",
+  "player.find_subs": "Намери субтитри",
+  "player.searching": "Търсене…",
+  "player.adding": "Добавяне…",
+  "player.back": "Назад",
+  "player.sub_pending": "Добавени. Ще се появят в списъка до минута."
 }

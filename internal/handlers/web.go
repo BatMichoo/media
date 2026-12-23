@@ -80,6 +80,8 @@ func NewWebRouter(d Deps) (*gin.Engine, error) {
 	g.POST("/downloads/:hash/seed", h.postSeed)
 	g.POST("/lang", h.postLang)
 	g.POST("/subtitles/:id", h.postSubtitles)
+	g.GET("/subtitles/:id/search", h.searchSubtitles)
+	g.POST("/subtitles/:id/use", h.useSubtitle)
 	h.registerPlayer(g)
 	return r, nil
 }
@@ -189,7 +191,7 @@ func (h *web) renderTitled(c *gin.Context, status int, content, title string, da
 		Content: content,
 		Data:    data,
 		CSS:     []string{"/static/media/css/media.css?v=" + staticVersion},
-		JS:      []string{"/static/media/js/rows.js?v=" + staticVersion},
+		JS:      []string{"/static/media/js/rows.js?v=" + staticVersion, "/static/media/js/forms.js?v=" + staticVersion},
 	}
 	if err := h.set.ExecuteTemplate(c.Writer, "theme/page", page); err != nil {
 		log.Printf("render %s: %v", content, err)

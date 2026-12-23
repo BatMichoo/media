@@ -18,7 +18,7 @@
         <input type="file" id="subtitles" name="subtitles" multiple accept=".srt,.ass,.ssa,.vtt,.zip,.rar,application/zip,application/vnd.rar,application/x-rar-compressed" />
         <small class="hint">{{ t .Lang "add.subtitles_hint" }}</small>
       </div>
-      {{ template "media/subtitle-lang" (themeDict "Lang" .Lang "ID" "") }}
+      {{ template "media/subtitle-lang" (themeDict "Lang" .Lang "ID" "" "For" "subtitles") }}
       <div class="sheet-actions">
         <button type="submit" class="btn-primary sheet-save">{{ t .Lang "add.submit" }}</button>
       </div>
@@ -45,10 +45,12 @@
 </div>
 {{ end }}
 
-{{/* Subtitle language select (Bulgarian first). Input: Lang, and ID to
-     keep element ids unique when there are many forms. */}}
+{{/* Subtitle language select (Bulgarian first). Input: Lang, ID to keep
+     element ids unique when there are many forms, and For: the id of the
+     subtitle file input. It shows once a file is chosen there (forms.js);
+     until then there is nothing to say the language of. */}}
 {{ define "media/subtitle-lang" }}
-<div>
+<div data-shown-by="{{ .For }}" hidden>
   <label for="subtitle_lang{{ .ID }}">{{ t .Lang "subs.lang" }}</label>
   <select id="subtitle_lang{{ .ID }}" name="subtitle_lang">
     <option value="bg" selected>{{ t .Lang "lang.bg" }}</option>
@@ -67,7 +69,7 @@
       <label for="subs-file-{{ .ID }}">{{ t .Lang "subs.file" }}</label>
       <input type="file" id="subs-file-{{ .ID }}" name="file" accept=".srt,.ass,.ssa,.vtt,.zip,.rar,application/zip,application/vnd.rar,application/x-rar-compressed" required />
     </div>
-    {{ template "media/subtitle-lang" (themeDict "Lang" .Lang "ID" (printf "-%s" .ID)) }}
+    {{ template "media/subtitle-lang" (themeDict "Lang" .Lang "ID" (printf "-%s" .ID) "For" (printf "subs-file-%s" .ID)) }}
     {{ if gt .Parts 1 }}
     <div>
       <label for="subs-part-{{ .ID }}">{{ t .Lang "subs.part" }}</label>
@@ -78,7 +80,43 @@
     {{ end }}
     <div class="sheet-actions"><button type="submit" class="btn-primary">{{ t .Lang "subs.upload" }}</button></div>
   </form>
+  <form class="sheet-form subs-search" hx-get="/subtitles/{{ .ID }}/search" hx-target="#subs-results-{{ .ID }}" hx-swap="innerHTML"
+    hx-disabled-elt="find button">
+    <div>
+      <label for="subs-search-lang-{{ .ID }}">{{ t .Lang "subs.search" }}</label>
+      <select id="subs-search-lang-{{ .ID }}" name="lang">
+        <option value="bg" selected>{{ t .Lang "lang.bg" }}</option>
+        <option value="en">{{ t .Lang "lang.en" }}</option>
+      </select>
+    </div>
+    <div class="sheet-actions"><button type="submit" class="btn-secondary">{{ t .Lang "subs.search_button" }}</button></div>
+  </form>
+  <div id="subs-results-{{ .ID }}" class="subs-results" aria-live="polite"></div>
 </details>
+{{ end }}
+
+{{/* A subtitle search's results, to pick one from. Input: subsResultsView
+     (Lang, ID, Results, Error). Using one sends the page back with the
+     "added" notice (HX-Redirect). */}}
+{{ define "media/subs-results" }}
+{{ if .Error }}<p class="form-error" role="alert">{{ .Error }}</p>
+{{ else if not .Results }}<p class="empty">{{ t .Lang "subs.none" }}</p>
+{{ else }}{{ $id := .ID }}{{ $lang := .Lang }}
+<ul class="subs-found">
+  {{ range .Results }}
+  <li>
+    <div class="subs-found-text">
+      <span class="subs-found-name">{{ .Name }}</span>
+      <small>{{ .Format }}{{ if .Downloads }} · {{ printf (t $lang "subs.downloads") .Downloads }}{{ end }}{{ if .HashMatch }} · {{ t $lang "subs.made_for_file" }}{{ end }}</small>
+    </div>
+    <form hx-post="/subtitles/{{ $id }}/use" hx-target="#subs-results-{{ $id }}" hx-swap="innerHTML" hx-disabled-elt="#subs-results-{{ $id }} button">
+      <input type="hidden" name="sub" value="{{ .ID }}" />
+      <button type="submit" class="btn-secondary">{{ t $lang "subs.use" }}</button>
+    </form>
+  </li>
+  {{ end }}
+</ul>
+{{ end }}
 {{ end }}
 
 {{/* The result of a subtitle upload. Input: Lang, Added, Error. */}}

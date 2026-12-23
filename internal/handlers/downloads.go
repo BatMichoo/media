@@ -30,8 +30,14 @@ type addForm struct {
 	Error                     string
 }
 
+// getAdd shows the Add page; ?kind=series (from Shows) starts it on a
+// show, anything else on a movie.
 func (h *web) getAdd(c *gin.Context) {
-	h.render(c, http.StatusOK, "media/add", "add.title", addForm{Lang: lang(c), Kind: string(model.KindMovie)})
+	kind := model.KindMovie
+	if k := model.Kind(c.Query("kind")); k.Valid() {
+		kind = k
+	}
+	h.render(c, http.StatusOK, "media/add", "add.title", addForm{Lang: lang(c), Kind: string(kind)})
 }
 
 // errorText is the translated message for a service error.

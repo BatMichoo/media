@@ -55,6 +55,9 @@ type Downloads interface {
 type Library interface {
 	RefreshItem(ctx context.Context, id string) error
 	Refresh(ctx context.Context) error
+	// Subtitles from subtitle sites, through Jellyfin.
+	SearchSubtitles(ctx context.Context, itemID, lang string) ([]jellyfin.RemoteSubtitle, error)
+	DownloadSubtitle(ctx context.Context, itemID, subtitleID string) error
 }
 
 // Watching is each person's progress and languages.

@@ -9,6 +9,7 @@ import (
 
 	"github.com/BatMichoo/media/internal/i18n"
 	"github.com/BatMichoo/media/internal/jellyfin"
+	"github.com/BatMichoo/media/internal/model"
 	"github.com/BatMichoo/media/internal/watching"
 	"github.com/gin-gonic/gin"
 	"golang.org/x/sync/errgroup"
@@ -152,11 +153,15 @@ type gridView struct {
 	Heading     string
 	Empty       string
 	Cards       []card
+	AddKind     string // the kind the Add button starts with
 }
 
 func (h *web) grid(c *gin.Context, kind, headingKey, emptyKey string) {
 	l := lang(c)
-	v := gridView{Lang: l, Heading: i18n.T(l, headingKey), Empty: i18n.T(l, emptyKey)}
+	v := gridView{Lang: l, Heading: i18n.T(l, headingKey), Empty: i18n.T(l, emptyKey), AddKind: string(model.KindMovie)}
+	if kind == jellyfin.TypeSeries {
+		v.AddKind = string(model.KindSeries)
+	}
 	items, err := []jellyfin.Item(nil), error(nil)
 	if !h.d.Catalog.Ready() {
 		err = errors.New("jellyfin not set up yet")

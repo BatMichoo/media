@@ -44,6 +44,21 @@ func libraryPath(jellyfinPath string) (string, bool) {
 
 // postSubtitles takes a subtitle file for a movie (or one of its parts)
 // or an episode, puts it next to the video and asks Jellyfin to look.
+// subtitlePage is what kind of video it is and the page its subtitles are
+// added on; ok is false for anything but a movie or an episode.
+func subtitlePage(it jellyfin.Item) (kind model.Kind, back string, ok bool) {
+	switch it.Type {
+	case jellyfin.TypeMovie, jellyfin.TypeVideo:
+		return model.KindMovie, "/movies/" + it.ID, true
+	case jellyfin.TypeEpisode:
+		if it.SeriesID == "" {
+			return model.KindSeries, "/", true
+		}
+		return model.KindSeries, "/shows/" + it.SeriesID, true
+	}
+	return "", "", false
+}
+
 func (h *web) postSubtitles(c *gin.Context) {
 	ctx := c.Request.Context()
 	// Room for a file somewhat over the limit, so it's reported as too big
@@ -58,17 +73,8 @@ func (h *web) postSubtitles(c *gin.Context) {
 		h.unavailable(c, err)
 		return
 	}
-	var kind model.Kind
-	var back string
-	switch it.Type {
-	case jellyfin.TypeMovie, jellyfin.TypeVideo:
-		kind, back = model.KindMovie, "/movies/"+it.ID
-	case jellyfin.TypeEpisode:
-		kind, back = model.KindSeries, "/shows/"+it.SeriesID
-		if it.SeriesID == "" {
-			back = "/"
-		}
-	default:
+	kind, back, ok := subtitlePage(it)
+	if !ok {
 		c.String(http.StatusBadRequest, "subtitles are for a movie or an episode")
 		return
 	}

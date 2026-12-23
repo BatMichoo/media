@@ -55,7 +55,9 @@ type watchView struct {
 
 var playerLabels = []string{"player.play", "player.pause", "player.back10", "player.forward10",
 	"player.subtitles", "player.audio", "player.off", "player.fullscreen", "player.error", "player.waiting_download",
-	"player.mute", "player.unmute", "player.settings", "player.exitFullscreen"}
+	"player.mute", "player.unmute", "player.settings", "player.exitFullscreen",
+	"player.searching", "player.adding", "player.sub_pending", "lang.bg", "lang.en",
+	"subs.none", "subs.search_error", "subs.use_error", "subs.made_for_file"}
 
 func (h *web) watch(c *gin.Context) {
 	ctx := c.Request.Context()

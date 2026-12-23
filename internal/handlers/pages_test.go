@@ -454,6 +454,34 @@ func TestAddPageSubtitleField(t *testing.T) {
 	assert.Equal(t, 1, doc.Find(`select[name=subtitle_lang] option[value=en]`).Length())
 }
 
+// The language says which language the subtitle file is: it waits,
+// hidden, for a file to be chosen (forms.js shows it).
+func TestSubtitleLanguageWaitsForFile(t *testing.T) {
+	a := newApp(t)
+	_, doc := a.get(t, "/add")
+	lang := doc.Find(`select[name=subtitle_lang]`).Parent()
+	require.Equal(t, 1, lang.Length())
+	_, hidden := lang.Attr("hidden")
+	assert.True(t, hidden)
+	assert.Equal(t, "subtitles", lang.AttrOr("data-shown-by", ""))
+	assert.Equal(t, 1, doc.Find(`input[type=file]#subtitles`).Length(), "it names the subtitle file input")
+	assert.Equal(t, 1, doc.Find(`script[src^="/static/media/js/forms.js"]`).Length())
+}
+
+// Add on Movies or Shows starts the Add page on that kind.
+func TestAddFromSection(t *testing.T) {
+	a := newApp(t)
+	for _, tc := range []struct{ page, kind string }{{"/movies", "movie"}, {"/shows", "series"}} {
+		_, doc := a.get(t, tc.page)
+		href := doc.Find(`.page-head a.btn-primary`).AttrOr("href", "")
+		assert.Equal(t, "/add?kind="+tc.kind, href, tc.page)
+		_, doc = a.get(t, href)
+		assert.Equal(t, 1, doc.Find(`input[name=kind][value=`+tc.kind+`][checked]`).Length(), tc.page)
+	}
+	_, doc := a.get(t, "/add?kind=bogus")
+	assert.Equal(t, 1, doc.Find(`input[name=kind][value=movie][checked]`).Length(), "unknown kinds start on a movie")
+}
+
 func TestPostAddWithSubtitle(t *testing.T) {
 	a := newApp(t)
 	var b bytes.Buffer

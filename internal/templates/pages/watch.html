@@ -26,11 +26,23 @@
     <button type="button" class="player-button" data-action="forward10" aria-label='{{ t .Lang "player.forward10" }}'><svg><use href="#i-fwd10"/></svg></button>
   </div>
   <div class="player-menu" role="menu" hidden>
+    <div class="player-menu-main">
     <section data-group="subtitles" role="group" aria-labelledby="player-menu-subtitles"><h3 id="player-menu-subtitles" aria-hidden="true">{{ t .Lang "player.subtitles" }}</h3><ul role="none"></ul></section>
     <section data-group="audio" role="group" aria-labelledby="player-menu-audio" hidden><h3 id="player-menu-audio" aria-hidden="true">{{ t .Lang "player.audio" }}</h3><ul role="none"></ul></section>
-    <div class="player-menu-actions"><button type="button" role="menuitem" data-action="start-over">{{ t .Lang "player.start_over" }}</button><button type="button" role="menuitem" data-action="stats">{{ t .Lang "player.stats" }}</button></div>
+    <div class="player-menu-actions"><button type="button" role="menuitem" data-action="find-subs">{{ t .Lang "player.find_subs" }}</button><button type="button" role="menuitem" data-action="start-over">{{ t .Lang "player.start_over" }}</button><button type="button" role="menuitem" data-action="stats">{{ t .Lang "player.stats" }}</button></div>
     <section data-group="size" role="group" aria-labelledby="player-menu-size" hidden><h3 id="player-menu-size" aria-hidden="true">{{ t .Lang "player.subSize" }}</h3>
       <div class="player-size"><button type="button" role="menuitem" data-size="-10" data-label='{{ t .Lang "player.smaller" }}' aria-label='{{ t .Lang "player.smaller" }}, {{ .SubSize }}%'>−</button><output aria-hidden="true">{{ .SubSize }}%</output><button type="button" role="menuitem" data-size="10" data-label='{{ t .Lang "player.larger" }}' aria-label='{{ t .Lang "player.larger" }}, {{ .SubSize }}%'>+</button></div></section>
+    </div>
+    <div class="player-menu-find" hidden>
+      <h3 aria-hidden="true">{{ t .Lang "player.find_subs" }}</h3>
+      <ul role="none" class="player-find-langs">
+        <li role="none"><button type="button" role="menuitemradio" aria-checked="false" data-find-lang="bg">{{ t .Lang "lang.bg" }}</button></li>
+        <li role="none"><button type="button" role="menuitemradio" aria-checked="false" data-find-lang="en">{{ t .Lang "lang.en" }}</button></li>
+      </ul>
+      <p class="player-find-status" role="status" hidden></p>
+      <ul role="none" class="player-find-results"></ul>
+      <div class="player-menu-actions"><button type="button" role="menuitem" data-find-back>{{ t .Lang "player.back" }}</button></div>
+    </div>
   </div>
   <div class="player-controls">
     <div class="player-timeline">

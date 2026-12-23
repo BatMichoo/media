@@ -3,6 +3,7 @@
   <div class="page-head">
     <h1>{{ .Heading }}</h1>
     {{ if .Cards }}<span class="count">{{ len .Cards }}</span>{{ end }}
+    <a class="btn-primary" href="/add?kind={{ .AddKind }}">{{ t .Lang "add" }}</a>
   </div>
   {{ if .Unavailable }}
   <p class="unavailable">{{ t .Lang "unavailable" }}</p>

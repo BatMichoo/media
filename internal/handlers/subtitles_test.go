@@ -16,6 +16,21 @@ import (
 type fakeLibrary struct {
 	items     []string
 	refreshes int
+	found     []jellyfin.RemoteSubtitle
+	searchErr error
+	searches  []string // "item lang"
+	fetched   []string // "item subtitle"
+	fetchErr  error
+}
+
+func (l *fakeLibrary) SearchSubtitles(_ context.Context, item, lang string) ([]jellyfin.RemoteSubtitle, error) {
+	l.searches = append(l.searches, item+" "+lang)
+	return l.found, l.searchErr
+}
+
+func (l *fakeLibrary) DownloadSubtitle(_ context.Context, item, sub string) error {
+	l.fetched = append(l.fetched, item+" "+sub)
+	return l.fetchErr
 }
 
 func (l *fakeLibrary) RefreshItem(_ context.Context, id string) error {

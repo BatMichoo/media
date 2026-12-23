@@ -141,5 +141,18 @@
   "downloads.peers.one": "%d peer, %d sending",
   "downloads.peers_of.one": "%d of %d peer, %d sending",
   "stuck.no_peers_seeders.one": "No peers connected (the tracker sees %d seeder)",
-  "stuck.not_sending.one": "%d peer connected, but it isn't sending"
+  "stuck.not_sending.one": "%d peer connected, but it isn't sending",
+  "subs.search": "Search online",
+  "subs.search_button": "Search",
+  "subs.none": "No subtitles found in that language.",
+  "subs.use": "Use",
+  "subs.downloads": "%d downloads",
+  "subs.made_for_file": "made for this file",
+  "subs.search_error": "Subtitle search isn't working right now.",
+  "subs.use_error": "Couldn't get that subtitle. Try another one.",
+  "player.find_subs": "Find subtitles",
+  "player.searching": "Searching…",
+  "player.adding": "Adding…",
+  "player.back": "Back",
+  "player.sub_pending": "Added. It shows in the subtitle list in a minute."
 }

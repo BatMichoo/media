@@ -14,6 +14,7 @@ import (
 type req struct {
 	Method, Path, Query, Auth string
 	Body                      map[string]any
+	Raw                       string // the body as sent, for bodies that aren't objects
 }
 
 // fake is a Jellyfin server: routes map "METHOD /path" to a handler
@@ -35,11 +36,12 @@ func newFake(t *testing.T) (*fake, *Client) {
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]any
-		if b, _ := io.ReadAll(r.Body); len(b) > 0 {
-			_ = json.Unmarshal(b, &body)
+		raw, _ := io.ReadAll(r.Body)
+		if len(raw) > 0 {
+			_ = json.Unmarshal(raw, &body)
 		}
 		f.mu.Lock()
-		f.reqs = append(f.reqs, req{r.Method, r.URL.Path, r.URL.RawQuery, r.Header.Get("Authorization"), body})
+		f.reqs = append(f.reqs, req{r.Method, r.URL.Path, r.URL.RawQuery, r.Header.Get("Authorization"), body, string(raw)})
 		h, ok := f.routes[r.Method+" "+r.URL.Path]
 		f.mu.Unlock()
 		if !ok {
