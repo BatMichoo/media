@@ -6,7 +6,6 @@
     <div class="detail-body">
       <h1>{{ .Title }}</h1>
       {{ if .Item.Overview }}<p class="overview">{{ .Item.Overview }}</p>{{ end }}
-      {{ if .Delete }}<div class="detail-actions">{{ template "media/delete-button" . }}</div>{{ end }}
       {{ template "media/subs-notice" (themeDict "Lang" .Lang "Added" .SubsAdded "Error" .SubsError) }}
     </div>
   </div>
@@ -30,13 +29,18 @@
     </ol>
   </section>
   {{ end }}
+  {{ template "media/manage" . }}
 </div>
 {{ end }}
 
-{{/* Delete what the person downloaded of a movie or show: the button
-     (input: movieView or showView) and its sheet (input: deleteView). */}}
-{{ define "media/delete-button" }}{{ if .Delete }}
-<button type="button" class="btn-secondary delete-button" hx-get="/library/{{ .Item.ID }}/delete" hx-target="#sheet" hx-swap="innerHTML">{{ t .Lang (print "delete." .Delete) }}</button>
+{{/* Delete what the person downloaded of a movie or show: a Manage
+     section at the very end of the page, far from Play (input: movieView
+     or showView), and its sheet (input: deleteView). */}}
+{{ define "media/manage" }}{{ if .Delete }}
+<section class="manage" data-nav-section>
+  <h2>{{ t .Lang "manage" }}</h2>
+  <button type="button" class="delete-button" hx-get="/library/{{ .Item.ID }}/delete" hx-target="#sheet" hx-swap="innerHTML">{{ t .Lang (print "delete." .Delete) }}…</button>
+</section>
 {{ end }}{{ end }}
 
 {{ define "media/delete-sheet" }}
@@ -45,7 +49,7 @@
   <form class="sheet-form" hx-post="/library/{{ .ID }}/delete">
     <p>{{ .Message }}</p>
     <div class="sheet-actions">
-      <button type="button" class="sheet-cancel" onClick="themeHideSheet();">{{ themeT .Lang "cancel" }}</button>
+      <button type="button" class="sheet-cancel" autofocus onClick="themeHideSheet();">{{ themeT .Lang "cancel" }}</button>
       <button type="submit" class="btn-primary sheet-save danger">{{ t .Lang "delete.confirm" }}</button>
     </div>
   </form>

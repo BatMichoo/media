@@ -166,5 +166,6 @@
   "player.sub_timing": "Subtitle timing",
   "player.sub_earlier": "Subtitles earlier",
   "player.sub_later": "Subtitles later",
-  "player.sub_timing_reset": "Reset"
+  "player.sub_timing_reset": "Reset",
+  "manage": "Manage"
 }

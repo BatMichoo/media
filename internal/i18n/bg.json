@@ -166,5 +166,6 @@
   "player.sub_timing": "Синхрон на субтитрите",
   "player.sub_earlier": "Субтитрите по-рано",
   "player.sub_later": "Субтитрите по-късно",
-  "player.sub_timing_reset": "Нулиране"
+  "player.sub_timing_reset": "Нулиране",
+  "manage": "Управление"
 }

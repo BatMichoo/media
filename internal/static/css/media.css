@@ -181,7 +181,11 @@
 .hint { color: var(--text-muted); }
 .check { display: flex; gap: 0.5rem; align-items: center; }
 .danger { background: var(--danger); }
-.detail-actions .delete-button { color: var(--danger); }
+/* Manage: the end of a movie or show page, out of the way of Play. */
+.manage { margin: 3rem 0 1rem; padding-top: 1rem; border-top: 1px solid var(--bg-light); }
+.manage h2 { margin: 0 0 0.5rem; font-size: 0.85rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+.manage .delete-button { min-height: 44px; padding: 0 0.25rem; background: none; border: 0; color: var(--danger);
+  font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 0.2em; }
 
 .downloads { list-style: none; padding: 0; display: grid; gap: 0.75rem; }
 .download { --state: var(--accent); display: flex; flex-direction: column; gap: 0.85rem;

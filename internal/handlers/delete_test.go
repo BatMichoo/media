@@ -39,7 +39,9 @@ func TestMovieDeleteButton(t *testing.T) {
 	b := doc.Find(".delete-button")
 	require.Equal(t, 1, b.Length())
 	assert.Equal(t, "/library/"+m.ID+"/delete", b.AttrOr("hx-get", ""))
-	assert.Equal(t, "Delete movie", b.Text())
+	assert.Equal(t, "Delete movie…", b.Text())
+	assert.Equal(t, 1, doc.Find("section.manage .delete-button").Length(), "at the end, in Manage")
+	assert.Equal(t, 0, doc.Find(".detail .delete-button").Length(), "not by Play")
 }
 
 func TestShowDeleteButton(t *testing.T) {
@@ -48,10 +50,10 @@ func TestShowDeleteButton(t *testing.T) {
 	a.cat.items[s.ID] = s
 	a.dl.owners = map[string][2]int{"library/Shows/Severance": {1, 1}}
 	_, doc := a.get(t, "/shows/"+s.ID)
-	assert.Equal(t, "Delete the seasons you downloaded", doc.Find(".delete-button").Text())
+	assert.Equal(t, "Delete the seasons you downloaded…", doc.Find(".delete-button").Text())
 	a.dl.owners["library/Shows/Severance"] = [2]int{2, 0}
 	_, doc = a.get(t, "/shows/"+s.ID)
-	assert.Equal(t, "Delete show", doc.Find(".delete-button").Text())
+	assert.Equal(t, "Delete show…", doc.Find(".delete-button").Text())
 }
 
 func TestDeleteSheetAndDelete(t *testing.T) {
@@ -63,6 +65,8 @@ func TestDeleteSheetAndDelete(t *testing.T) {
 	require.Equal(t, 200, w.Code)
 	assert.Contains(t, doc.Find(".sheet-form p").Text(), "Dune (2021)")
 	assert.Equal(t, "/library/"+m.ID+"/delete", doc.Find("form").AttrOr("hx-post", ""))
+	_, focus := doc.Find(".sheet-cancel").Attr("autofocus")
+	assert.True(t, focus, "the sheet opens on Cancel")
 
 	w, _ = a.post(t, "/library/"+m.ID+"/delete", nil)
 	assert.Equal(t, 204, w.Code)
