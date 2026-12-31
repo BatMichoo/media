@@ -51,9 +51,10 @@
     var single = form.querySelector("[data-single-subs]");
     var singleInput = single && single.querySelector('input[type="file"]');
     var langBlock = form.querySelector('[data-shown-by="subtitles"]');
-    if (!rows) return;
+    var list = rows && rows.querySelector(".torrent-rows-list");
+    if (!list) return;
     var files = input.files || [];
-    rows.textContent = "";
+    list.textContent = "";
     if (files.length < 2) {
       setShown(rows, false);
       setShown(single, true);
@@ -66,23 +67,30 @@
     for (var i = 0; i < files.length; i++) {
       var row = document.createElement("div");
       row.className = "torrent-row";
+      // One label holds the code and the name, so a screen reader reads
+      // both for the input; the rows' title says what the input is for.
+      var label = document.createElement("label");
+      label.className = "torrent-row-label";
+      label.htmlFor = "torrent-subs-" + i;
       var code = document.createElement("span");
       code.className = "torrent-row-code";
       code.textContent = episodeCode(files[i].name) || "—";
-      var name = document.createElement("label");
+      var name = document.createElement("span");
       name.className = "torrent-row-name";
-      name.htmlFor = "torrent-subs-" + i;
       name.textContent = files[i].name;
+      label.appendChild(code);
+      label.appendChild(document.createTextNode(" ")); // read as two words
+      label.appendChild(name);
       var subs = document.createElement("input");
       subs.type = "file";
       subs.id = "torrent-subs-" + i;
       subs.name = "subtitles_" + i;
       subs.multiple = true;
       subs.accept = accept;
-      row.appendChild(code);
-      row.appendChild(name);
+      subs.setAttribute("aria-describedby", "torrent-rows-title");
+      row.appendChild(label);
       row.appendChild(subs);
-      rows.appendChild(row);
+      list.appendChild(row);
     }
     setShown(rows, true);
     setShown(langBlock, true);

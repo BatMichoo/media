@@ -243,3 +243,28 @@ func TestAddPageBatchMarkup(t *testing.T) {
 	require.Equal(t, 1, single.Length())
 	assert.Equal(t, 1, single.Find("input#subtitles").Length())
 }
+
+// 22 MB of subtitles fits under the body limit but not the 20 MB total.
+func TestAddSubtitlesOverTotal(t *testing.T) {
+	a := newApp(t)
+	subs := make([]namedFile, 11)
+	for i := range subs {
+		subs[i] = namedFile{Name: "a.srt", Data: bytes.Repeat([]byte("x"), 2<<20)}
+	}
+	body, ct := multipartBatch(t, map[string]string{"magnet": "magnet:?xt=1", "kind": "movie", "title": "D", "year": "2020"}, nil,
+		map[string][]namedFile{"subtitles": subs})
+	w, doc := a.postMultipart(t, "/add", body, ct)
+	assert.Equal(t, 413, w.Code)
+	assert.Equal(t, errorText("en", &downloads.InvalidError{Key: "error.request_too_big"}), strings.TrimSpace(doc.Find(".form-error").Text()))
+	assert.Zero(t, len(a.dl.added))
+}
+
+// In batch mode the rows say they're for subtitles, with the episode hint.
+func TestAddPageBatchRowsTitled(t *testing.T) {
+	a := newApp(t)
+	_, doc := a.get(t, "/add")
+	rows := doc.Find("#torrent-rows")
+	assert.Contains(t, rows.Text(), i18n.T("en", "add.subtitles"))
+	assert.Contains(t, rows.Text(), i18n.T("en", "add.subtitles_hint"))
+	assert.Equal(t, 1, rows.Find(".torrent-rows-list").Length())
+}

@@ -23,7 +23,11 @@
         <input type="file" id="subtitles" name="subtitles" multiple accept=".srt,.ass,.ssa,.vtt,.zip,.rar,application/zip,application/vnd.rar,application/x-rar-compressed" />
         <small class="hint">{{ t .Lang "add.subtitles_hint" }}</small>
       </div>
-      <div id="torrent-rows" class="torrent-rows" hidden data-sub-accept=".srt,.ass,.ssa,.vtt,.zip,.rar,application/zip,application/vnd.rar,application/x-rar-compressed"></div>
+      <div id="torrent-rows" class="torrent-rows" hidden data-sub-accept=".srt,.ass,.ssa,.vtt,.zip,.rar,application/zip,application/vnd.rar,application/x-rar-compressed">
+        <p class="torrent-rows-title" id="torrent-rows-title">{{ t .Lang "add.subtitles" }}</p>
+        <small class="hint">{{ t .Lang "add.subtitles_hint" }}</small>
+        <div class="torrent-rows-list"></div>
+      </div>
       {{ template "media/subtitle-lang" (themeDict "Lang" .Lang "ID" "" "For" "subtitles") }}
       <div class="sheet-actions">
         <button type="submit" class="btn-primary sheet-save">{{ t .Lang "add.submit" }}</button>

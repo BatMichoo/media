@@ -108,6 +108,10 @@ func (h *web) postAdd(c *gin.Context) {
 		fail(http.StatusRequestEntityTooLarge, errorText(l, &downloads.InvalidError{Key: "error.request_too_big"}))
 		return
 	}
+	if subtitleBytes(c) > maxSubsTotal {
+		fail(http.StatusRequestEntityTooLarge, errorText(l, &downloads.InvalidError{Key: "error.request_too_big"}))
+		return
+	}
 	parts := fileParts(c, "torrent")
 	if len(parts) > 1 {
 		h.addBatch(c, &f, parts, fail)
@@ -226,6 +230,23 @@ func fileParts(c *gin.Context, field string) []*multipart.FileHeader {
 		out = append(out, fh)
 	}
 	return out
+}
+
+// subtitleBytes is the size of every file sent except the .torrent files.
+func subtitleBytes(c *gin.Context) int64 {
+	if c.Request.MultipartForm == nil {
+		return 0
+	}
+	var n int64
+	for field, fhs := range c.Request.MultipartForm.File {
+		if field == "torrent" {
+			continue
+		}
+		for _, fh := range fhs {
+			n += fh.Size
+		}
+	}
+	return n
 }
 
 // readTorrent is a sent .torrent file's bytes; an error.too_big
