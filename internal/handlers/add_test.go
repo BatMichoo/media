@@ -227,3 +227,19 @@ func TestAddBatchSkipsEmptyParts(t *testing.T) {
 	require.Len(t, a.dl.added[1].Subtitles, 1)
 	assert.Equal(t, "S01E09.srt", a.dl.added[1].Subtitles[0].Name)
 }
+
+func TestAddPageBatchMarkup(t *testing.T) {
+	a := newApp(t)
+	_, doc := a.get(t, "/add")
+	_, multiple := doc.Find("input#torrent").Attr("multiple")
+	assert.True(t, multiple)
+	rows := doc.Find("#torrent-rows")
+	require.Equal(t, 1, rows.Length())
+	_, hidden := rows.Attr("hidden")
+	assert.True(t, hidden)
+	accept, _ := rows.Attr("data-sub-accept")
+	assert.NotEmpty(t, accept)
+	single := doc.Find("[data-single-subs]")
+	require.Equal(t, 1, single.Length())
+	assert.Equal(t, 1, single.Find("input#subtitles").Length())
+}

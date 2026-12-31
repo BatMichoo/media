@@ -12,14 +12,18 @@
       </div>
       <div>
         <label for="torrent">{{ t .Lang "add.file" }}</label>
-        <input type="file" id="torrent" name="torrent" accept=".torrent,application/x-bittorrent" />
+        <input type="file" id="torrent" name="torrent" multiple accept=".torrent,application/x-bittorrent" />
+        <small class="hint">{{ t .Lang "add.files_hint" }}</small>
       </div>
       {{ template "media/kind-title-year" . }}
-      <div>
+      {{/* One torrent: this subtitle field. Several: forms.js hides it and
+           fills #torrent-rows with a subtitle input per torrent. */}}
+      <div data-single-subs>
         <label for="subtitles">{{ t .Lang "add.subtitles" }}</label>
         <input type="file" id="subtitles" name="subtitles" multiple accept=".srt,.ass,.ssa,.vtt,.zip,.rar,application/zip,application/vnd.rar,application/x-rar-compressed" />
         <small class="hint">{{ t .Lang "add.subtitles_hint" }}</small>
       </div>
+      <div id="torrent-rows" class="torrent-rows" hidden data-sub-accept=".srt,.ass,.ssa,.vtt,.zip,.rar,application/zip,application/vnd.rar,application/x-rar-compressed"></div>
       {{ template "media/subtitle-lang" (themeDict "Lang" .Lang "ID" "" "For" "subtitles") }}
       <div class="sheet-actions">
         <button type="submit" class="btn-primary sheet-save">{{ t .Lang "add.submit" }}</button>

@@ -136,6 +136,13 @@
   max-width: 22rem; margin: 0.5rem 0 0; }
 .subs-upload .sheet-form > div { display: flex; flex-direction: column; gap: 0.3rem; }
 .sheet-form [data-shown-by][hidden] { display: none; } /* over the display rules above */
+.sheet-form [data-single-subs][hidden], .sheet-form .torrent-rows[hidden] { display: none; }
+/* Add page with several .torrent files: a row per torrent. */
+.torrent-rows { display: flex; flex-direction: column; gap: 0.6rem; }
+.torrent-row { display: grid; grid-template-columns: 4.5rem 1fr; gap: 0.2rem 0.6rem; align-items: center; }
+.torrent-row-code { font-variant-numeric: tabular-nums; font-weight: 600; }
+.torrent-row-name { overflow-wrap: anywhere; font-size: 0.875rem; color: var(--text-muted); }
+.torrent-row input[type="file"] { grid-column: 1 / -1; }
 .subs-upload .sheet-form input, .subs-upload .sheet-form select { width: 100%; }
 .subs-upload .subs-search { margin-top: 1.25rem; }
 .subs-results { max-width: 36rem; }
