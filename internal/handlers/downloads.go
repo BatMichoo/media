@@ -21,7 +21,27 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-const maxTorrent = 10 << 20
+// Upload limits for the Add page. Messages about them take their numbers
+// from here (limitArgs), never from the i18n files.
+const (
+	maxTorrent   = 3 << 20  // one .torrent, or all of a batch together
+	maxSubsTotal = 20 << 20 // all subtitle files of one request together
+	maxBatch     = 50       // .torrent files in one request
+)
+
+// mb is a byte limit in whole MB.
+func mb(n int) int { return n >> 20 }
+
+// limitArgs are the numbers a limit message is filled with, after the
+// error's Arg when the message has a place for it.
+var limitArgs = map[string][]any{
+	"error.too_big":            {mb(maxTorrent)},
+	"error.sub_size":           {mb(subtitles.MaxSize)},
+	"error.sub_count":          {downloads.MaxUploads},
+	"error.batch_count":        {maxBatch},
+	"error.request_too_big":    {mb(maxTorrent), mb(maxSubsTotal)},
+	"error.batch_torrents_big": {mb(maxTorrent)},
+}
 
 // addForm is what the Add page shows (again, after an error).
 type addForm struct {
@@ -45,10 +65,17 @@ func errorText(l string, err error) string {
 	var in *downloads.InvalidError
 	if errors.As(err, &in) {
 		msg := i18n.T(l, in.Key)
-		if in.Arg != "" && strings.Contains(msg, "%s") {
-			return fmt.Sprintf(msg, in.Arg)
+		var args []any
+		// Some callers always pass a file name; only a message with a
+		// place for it (%s, or %[1]s before a number) takes it.
+		if in.Arg != "" && (strings.Contains(msg, "%s") || strings.Contains(msg, "%[1]s")) {
+			args = append(args, in.Arg)
 		}
-		return msg
+		args = append(args, limitArgs[in.Key]...)
+		if len(args) == 0 {
+			return msg
+		}
+		return fmt.Sprintf(msg, args...)
 	}
 	log.Printf("downloads: %v", err)
 	return i18n.T(l, "error.generic")
@@ -66,7 +93,7 @@ func parseYear(s string) (int, bool) {
 
 func (h *web) postAdd(c *gin.Context) {
 	l := lang(c)
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxTorrent+downloads.MaxUploads*subtitles.MaxSize+64<<10)
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxTorrent+maxSubsTotal+64<<10)
 	f := addForm{Lang: l, Magnet: strings.TrimSpace(c.PostForm("magnet")), Kind: c.PostForm("kind"),
 		Title: c.PostForm("title"), Year: c.PostForm("year")}
 	fail := func(status int, msg string) {
@@ -76,7 +103,7 @@ func (h *web) postAdd(c *gin.Context) {
 	var file []byte
 	if fh, err := c.FormFile("torrent"); err == nil {
 		if fh.Size > maxTorrent {
-			fail(http.StatusRequestEntityTooLarge, i18n.T(l, "error.too_big"))
+			fail(http.StatusRequestEntityTooLarge, errorText(l, &downloads.InvalidError{Key: "error.too_big"}))
 			return
 		}
 		r, err := fh.Open()
@@ -91,7 +118,7 @@ func (h *web) postAdd(c *gin.Context) {
 			return
 		}
 	} else if c.Request.MultipartForm == nil && c.ContentType() == "multipart/form-data" {
-		fail(http.StatusRequestEntityTooLarge, i18n.T(l, "error.too_big"))
+		fail(http.StatusRequestEntityTooLarge, errorText(l, &downloads.InvalidError{Key: "error.request_too_big"}))
 		return
 	}
 	year, ok := parseYear(f.Year)
