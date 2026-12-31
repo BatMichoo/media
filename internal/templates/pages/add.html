@@ -4,6 +4,8 @@
   <div class="sheet">
     <form class="sheet-form" method="post" action="/add" enctype="multipart/form-data">
       {{ if .Error }}<p class="form-error" role="alert">{{ .Error }}</p>{{ end }}
+      {{ if .Failed }}<div class="form-error" role="alert"><p>{{ t .Lang "add.batch_failed" }}</p><ul>{{ range .Failed }}<li>{{ . }}</li>{{ end }}</ul></div>{{ end }}
+      {{ if .Added }}<p class="notice" role="status">{{ printf (t .Lang "add.batch_added") .Added }}</p>{{ end }}
       <div>
         <label for="magnet">{{ t .Lang "add.magnet" }}</label>
         <input type="text" id="magnet" name="magnet" value="{{ .Magnet }}" placeholder="magnet:?xt=…" autocomplete="off" />

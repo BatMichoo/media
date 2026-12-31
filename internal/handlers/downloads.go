@@ -7,6 +7,7 @@ import (
 	"io"
 	"log"
 	"math"
+	"mime/multipart"
 	"net/http"
 	"strconv"
 	"strings"
@@ -48,6 +49,8 @@ type addForm struct {
 	Lang                      string
 	Magnet, Kind, Title, Year string
 	Error                     string
+	Added                     int      // added in a batch that had failures
+	Failed                    []string // "<file name>: <reason>", one per torrent not added
 }
 
 // getAdd shows the Add page; ?kind=series (from Shows) starts it on a
@@ -100,26 +103,27 @@ func (h *web) postAdd(c *gin.Context) {
 		f.Error = msg
 		h.render(c, status, "media/add", "add.title", f)
 	}
-	var file []byte
-	if fh, err := c.FormFile("torrent"); err == nil {
-		if fh.Size > maxTorrent {
-			fail(http.StatusRequestEntityTooLarge, errorText(l, &downloads.InvalidError{Key: "error.too_big"}))
-			return
-		}
-		r, err := fh.Open()
-		if err != nil {
-			fail(http.StatusBadRequest, i18n.T(l, "error.generic"))
-			return
-		}
-		file, err = io.ReadAll(io.LimitReader(r, maxTorrent))
-		r.Close()
-		if err != nil {
-			fail(http.StatusBadRequest, i18n.T(l, "error.generic"))
-			return
-		}
-	} else if c.Request.MultipartForm == nil && c.ContentType() == "multipart/form-data" {
+	if c.Request.MultipartForm == nil && c.ContentType() == "multipart/form-data" {
+		// Over the body limit, so the form couldn't be read.
 		fail(http.StatusRequestEntityTooLarge, errorText(l, &downloads.InvalidError{Key: "error.request_too_big"}))
 		return
+	}
+	parts := fileParts(c, "torrent")
+	if len(parts) > 1 {
+		h.addBatch(c, &f, parts, fail)
+		return
+	}
+	var file []byte
+	if len(parts) == 1 {
+		var err error
+		if file, err = readTorrent(parts[0]); err != nil {
+			if errors.Is(err, downloads.ErrInvalid) {
+				fail(http.StatusRequestEntityTooLarge, errorText(l, err))
+			} else {
+				fail(http.StatusBadRequest, i18n.T(l, "error.generic"))
+			}
+			return
+		}
 	}
 	year, ok := parseYear(f.Year)
 	if !ok {
@@ -142,6 +146,119 @@ func (h *web) postAdd(c *gin.Context) {
 		return
 	}
 	c.Redirect(http.StatusSeeOther, "/downloads")
+}
+
+// addBatch adds each of several .torrent files as its own download, all
+// with the form's kind, title and year. The i-th file's subtitles come
+// from field subtitles_<i>. Whatever can't be added is listed by file
+// name; the rest still is.
+func (h *web) addBatch(c *gin.Context, f *addForm, parts []*multipart.FileHeader, fail func(int, string)) {
+	l := f.Lang
+	refuse := func(key string) {
+		fail(http.StatusUnprocessableEntity, errorText(l, &downloads.InvalidError{Key: key}))
+	}
+	year, ok := parseYear(f.Year)
+	var total int64
+	for _, fh := range parts {
+		total += fh.Size
+	}
+	switch {
+	case !ok:
+		refuse("error.year")
+		return
+	case f.Magnet != "":
+		refuse("error.source")
+		return
+	case len(parts) > maxBatch:
+		refuse("error.batch_count")
+		return
+	case total > maxTorrent:
+		refuse("error.batch_torrents_big")
+		return
+	case len(fileParts(c, "subtitles")) > 0:
+		refuse("error.batch_subs")
+		return
+	}
+	kind := model.Kind(f.Kind)
+	subLang := c.PostForm("subtitle_lang")
+	for i, fh := range parts {
+		err := func() error {
+			file, err := readTorrent(fh)
+			if err != nil {
+				return err
+			}
+			subs, err := uploads(c, fmt.Sprintf("subtitles_%d", i), subLang)
+			if err != nil {
+				return err
+			}
+			_, _, err = h.d.Downloads.Add(c.Request.Context(), CurrentUser(c), downloads.AddInput{File: file, Kind: kind,
+				Title: f.Title, Year: year, Subtitles: withEpisode(kind, fh.Filename, subs)})
+			return err
+		}()
+		if err != nil {
+			f.Failed = append(f.Failed, fh.Filename+": "+errorText(l, err))
+			continue
+		}
+		f.Added++
+	}
+	if len(f.Failed) == 0 {
+		c.Redirect(http.StatusSeeOther, "/downloads")
+		return
+	}
+	status := http.StatusOK
+	if f.Added == 0 {
+		status = http.StatusUnprocessableEntity
+	}
+	h.render(c, status, "media/add", "add.title", *f)
+}
+
+// fileParts are the files sent in a form field, in order, leaving out
+// parts for an input left empty.
+func fileParts(c *gin.Context, field string) []*multipart.FileHeader {
+	if c.Request.MultipartForm == nil {
+		return nil
+	}
+	var out []*multipart.FileHeader
+	for _, fh := range c.Request.MultipartForm.File[field] {
+		if fh.Filename == "" && fh.Size == 0 {
+			continue
+		}
+		out = append(out, fh)
+	}
+	return out
+}
+
+// readTorrent is a sent .torrent file's bytes; an error.too_big
+// InvalidError over maxTorrent.
+func readTorrent(fh *multipart.FileHeader) ([]byte, error) {
+	if fh.Size > maxTorrent {
+		return nil, &downloads.InvalidError{Key: "error.too_big"}
+	}
+	r, err := fh.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	return io.ReadAll(io.LimitReader(r, maxTorrent))
+}
+
+// withEpisode gives a series' subtitles without an episode code in their
+// name the code in the name of the .torrent file they came with, so a
+// "bulgarian.srt" sent next to "Show.S01E02.torrent" is for S01E02.
+func withEpisode(kind model.Kind, torrentName string, ups []downloads.Upload) []downloads.Upload {
+	if kind != model.KindSeries {
+		return ups
+	}
+	code, ok := subtitles.EpisodeCode(torrentName)
+	if !ok {
+		return ups
+	}
+	for i, up := range ups {
+		if _, has := subtitles.EpisodeCode(up.Name); !has {
+			ups[i].Name = code + " " + up.Name
+		}
+	}
+	return ups
 }
 
 // downloadRow is one download as the list shows it.

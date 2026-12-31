@@ -114,6 +114,7 @@ type fakeDownloads struct {
 	listErr   error
 	added     []downloads.AddInput
 	addErr    error
+	addErrFor map[string]error // by the .torrent file's bytes
 	removed   []removeCall
 	owners    map[string][2]int // folder: mine, others
 	ownersErr error
@@ -191,6 +192,9 @@ func (f *fakeDownloads) pauseCall(what, hash string) error {
 func (f *fakeDownloads) Add(_ context.Context, u model.User, in downloads.AddInput) (downloads.Download, bool, error) {
 	if f.addErr != nil {
 		return downloads.Download{}, false, f.addErr
+	}
+	if err := f.addErrFor[string(in.File)]; err != nil {
+		return downloads.Download{}, false, err
 	}
 	f.added = append(f.added, in)
 	f.addedUser = u

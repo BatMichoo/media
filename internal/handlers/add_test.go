@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"bytes"
+	"fmt"
 	"mime/multipart"
 	"regexp"
 	"strings"
@@ -106,4 +107,123 @@ func TestAddRequestTooBig(t *testing.T) {
 	assert.Equal(t, 413, w.Code)
 	assert.Equal(t, errorText("en", &downloads.InvalidError{Key: "error.request_too_big"}), strings.TrimSpace(doc.Find(".form-error").Text()))
 	assert.Zero(t, len(a.dl.added))
+}
+
+func seriesFields() map[string]string {
+	return map[string]string{"kind": "series", "title": "Show", "year": "2020", "subtitle_lang": "bg"}
+}
+
+func nf(name, data string) namedFile { return namedFile{Name: name, Data: []byte(data)} }
+
+func TestAddBatch(t *testing.T) {
+	a := newApp(t)
+	body, ct := multipartBatch(t, seriesFields(), []namedFile{nf("Show.S01E01.torrent", "t1"), nf("Show.S01E02.torrent", "t2")},
+		map[string][]namedFile{"subtitles_1": {nf("bulgarian.srt", "x")}})
+	w, _ := a.postMultipart(t, "/add", body, ct)
+	assert.Equal(t, 303, w.Code)
+	assert.Equal(t, "/downloads", w.Header().Get("Location"))
+	require.Len(t, a.dl.added, 2)
+	assert.Equal(t, downloads.AddInput{File: []byte("t1"), Kind: "series", Title: "Show", Year: 2020}, a.dl.added[0])
+	assert.Equal(t, []byte("t2"), a.dl.added[1].File)
+	assert.Equal(t, []downloads.Upload{{Name: "S01E02 bulgarian.srt", Lang: "bg", Data: []byte("x")}}, a.dl.added[1].Subtitles)
+}
+
+// batchSubName is the name the one subtitle of a one-row-with-subs batch
+// is added under.
+func batchSubName(t *testing.T, fields map[string]string, torrent, sub string) string {
+	t.Helper()
+	a := newApp(t)
+	body, ct := multipartBatch(t, fields, []namedFile{nf(torrent, "t1"), nf("other.torrent", "t2")},
+		map[string][]namedFile{"subtitles_0": {nf(sub, "x")}})
+	w, _ := a.postMultipart(t, "/add", body, ct)
+	require.Equal(t, 303, w.Code)
+	require.Len(t, a.dl.added, 2)
+	require.Len(t, a.dl.added[0].Subtitles, 1)
+	return a.dl.added[0].Subtitles[0].Name
+}
+
+func TestAddBatchKeepsCodedSubtitleName(t *testing.T) {
+	assert.Equal(t, "a.S01E05.srt", batchSubName(t, seriesFields(), "Show.S01E01.torrent", "a.S01E05.srt"))
+}
+
+func TestAddBatchMovieNoCode(t *testing.T) {
+	f := map[string]string{"kind": "movie", "title": "Film", "year": "2020", "subtitle_lang": "bg"}
+	assert.Equal(t, "film.srt", batchSubName(t, f, "Film.S01E01.torrent", "film.srt"))
+}
+
+func TestAddBatchSeasonPackNoCode(t *testing.T) {
+	assert.Equal(t, "bg.srt", batchSubName(t, seriesFields(), "Show.S01.torrent", "bg.srt"))
+}
+
+func TestAddBatchPartialFailure(t *testing.T) {
+	a := newApp(t)
+	a.dl.addErrFor = map[string]error{"t2": &downloads.InvalidError{Key: "error.magnet"}}
+	body, ct := multipartBatch(t, seriesFields(), []namedFile{nf("a.torrent", "t1"), nf("b.torrent", "t2"), nf("c.torrent", "t3")}, nil)
+	w, doc := a.postMultipart(t, "/add", body, ct)
+	assert.Equal(t, 200, w.Code)
+	assert.Len(t, a.dl.added, 2)
+	items := doc.Find(".form-error li")
+	require.Equal(t, 1, items.Length())
+	assert.Contains(t, items.Text(), "b.torrent: ")
+	assert.Equal(t, fmt.Sprintf(i18n.T("en", "add.batch_added"), 2), strings.TrimSpace(doc.Find(".notice").Text()))
+	v, _ := doc.Find(`input[name="title"]`).Attr("value")
+	assert.Equal(t, "Show", v)
+}
+
+func TestAddBatchAllFail(t *testing.T) {
+	a := newApp(t)
+	a.dl.addErr = &downloads.InvalidError{Key: "error.title"}
+	body, ct := multipartBatch(t, seriesFields(), []namedFile{nf("a.torrent", "t1"), nf("b.torrent", "t2")}, nil)
+	w, doc := a.postMultipart(t, "/add", body, ct)
+	assert.Equal(t, 422, w.Code)
+	assert.Equal(t, 2, doc.Find(".form-error li").Length())
+	assert.Equal(t, 0, doc.Find(".notice").Length())
+}
+
+// refused posts a batch and checks it's turned away whole with key's message.
+func refused(t *testing.T, fields map[string]string, torrents []namedFile, files map[string][]namedFile, key string) {
+	t.Helper()
+	a := newApp(t)
+	body, ct := multipartBatch(t, fields, torrents, files)
+	w, doc := a.postMultipart(t, "/add", body, ct)
+	assert.Equal(t, 422, w.Code)
+	assert.Equal(t, errorText("en", &downloads.InvalidError{Key: key}), strings.TrimSpace(doc.Find(".form-error").Text()))
+	assert.Zero(t, len(a.dl.added))
+}
+
+func TestAddBatchTooMany(t *testing.T) {
+	ts := make([]namedFile, 51)
+	for i := range ts {
+		ts[i] = nf(fmt.Sprintf("%d.torrent", i), "t")
+	}
+	refused(t, seriesFields(), ts, nil, "error.batch_count")
+	assert.Contains(t, errorText("en", &downloads.InvalidError{Key: "error.batch_count"}), "50")
+}
+
+func TestAddBatchWithMagnet(t *testing.T) {
+	f := seriesFields()
+	f["magnet"] = "magnet:?xt=1"
+	refused(t, f, []namedFile{nf("a.torrent", "t1"), nf("b.torrent", "t2")}, nil, "error.source")
+}
+
+func TestAddBatchOldSubtitleField(t *testing.T) {
+	refused(t, seriesFields(), []namedFile{nf("a.torrent", "t1"), nf("b.torrent", "t2")},
+		map[string][]namedFile{"subtitles": {nf("S01E01.srt", "x")}}, "error.batch_subs")
+}
+
+func TestAddBatchTorrentsTooBig(t *testing.T) {
+	big := strings.Repeat("x", 2<<20)
+	refused(t, seriesFields(), []namedFile{nf("a.torrent", big), nf("b.torrent", big)}, nil, "error.batch_torrents_big")
+}
+
+func TestAddBatchSkipsEmptyParts(t *testing.T) {
+	a := newApp(t)
+	body, ct := multipartBatch(t, seriesFields(), []namedFile{nf("one.torrent", "t1"), nf("", ""), nf("two.torrent", "t2")},
+		map[string][]namedFile{"subtitles_1": {nf("S01E09.srt", "x")}})
+	w, _ := a.postMultipart(t, "/add", body, ct)
+	assert.Equal(t, 303, w.Code)
+	require.Len(t, a.dl.added, 2)
+	assert.Equal(t, []byte("t2"), a.dl.added[1].File)
+	require.Len(t, a.dl.added[1].Subtitles, 1)
+	assert.Equal(t, "S01E09.srt", a.dl.added[1].Subtitles[0].Name)
 }
