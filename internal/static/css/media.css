@@ -187,8 +187,17 @@
 /* The Seed sheet's choices take the whole width of the sheet's grid. */
 .seed-form > fieldset { grid-column: 1 / -1; }
 .hint { color: var(--text-muted); }
-.check { display: flex; gap: 0.5rem; align-items: center; }
-.danger { background: var(--danger); }
+/* The Remove and Delete sheets: the question, a checkbox row that looks like
+   the sheet's other fields, and a red button. The theme styles every sheet
+   input as a text field and every save button blue, so these outrank it. */
+.sheet .sheet-form > p:not(.form-error) { margin: 0; line-height: 1.5; color: var(--text); overflow-wrap: anywhere; }
+.sheet .sheet-form .check { display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; margin: 0;
+  padding: 0.6rem 0.8rem; box-sizing: border-box; border: 1px solid var(--bg-dark); border-radius: 0.6rem;
+  background: var(--bg); font-size: 0.95rem; font-weight: 500; color: var(--text); cursor: pointer; }
+.sheet .sheet-form .check:hover { border-color: var(--accent); }
+.sheet .sheet-form .check input[type="checkbox"] { flex: none; width: 1.15rem; height: 1.15rem; min-height: 0;
+  margin: 0; padding: 0; accent-color: var(--accent); cursor: pointer; }
+.sheet .sheet-form .sheet-actions .danger { background: oklch(0.55 0.2 30); }
 /* Manage: the end of a movie or show page, out of the way of Play. */
 .manage { margin: 3rem 0 1rem; padding-top: 1rem; border-top: 1px solid var(--bg-light); }
 .manage h2 { margin: 0 0 0.5rem; font-size: 0.85rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
